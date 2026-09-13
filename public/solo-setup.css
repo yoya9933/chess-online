@@ -1,6 +1,6 @@
 /* v1.14.8 — Solo Setup UI Polish */
 .join-card>label:has(#name),
-.join-card>#room-field,
+.join-card #room-field,
 .join-card>.ai-difficulty-wrap{
   position:relative;
   display:block;
@@ -11,7 +11,7 @@
   letter-spacing:.08em;
 }
 .join-card>label:has(#name) input,
-.join-card>#room-field input,
+.join-card #room-field input,
 .join-card>#ai-difficulty-wrap select{
   width:100%;
   min-height:46px;
@@ -28,24 +28,24 @@
   transition:border-color .16s ease,box-shadow .16s ease,background .16s ease;
 }
 .join-card>label:has(#name) input:hover,
-.join-card>#room-field input:hover,
+.join-card #room-field input:hover,
 .join-card>#ai-difficulty-wrap select:hover{
   border-color:rgba(103,230,238,.4);
   background:linear-gradient(180deg,rgba(11,33,41,.98),rgba(6,20,27,.98));
 }
 .join-card>label:has(#name) input:focus,
-.join-card>#room-field input:focus,
+.join-card #room-field input:focus,
 .join-card>#ai-difficulty-wrap select:focus{
   border-color:#62e4ed;
   box-shadow:0 0 0 3px rgba(79,214,226,.11),0 0 18px rgba(55,211,225,.08),inset 0 1px 0 rgba(255,255,255,.035);
 }
 .join-card>label:has(#name) input::placeholder,
-.join-card>#room-field input::placeholder{
+.join-card #room-field input::placeholder{
   color:#536f74;
   opacity:1;
 }
 .join-card #name{text-transform:none}
-.join-card>#room-field input{text-transform:uppercase;letter-spacing:.08em}
+.join-card #room-field input{text-transform:uppercase;letter-spacing:.08em}
 .join-card>#ai-difficulty-wrap select{
   appearance:none;
   -webkit-appearance:none;
@@ -74,14 +74,14 @@
 @keyframes solo-field-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 @media(max-width:560px){
   .join-card>label:has(#name) input,
-  .join-card>#room-field input,
+  .join-card #room-field input,
   .join-card>#ai-difficulty-wrap select{min-height:44px;padding-left:12px;padding-right:12px}
   .join-card>#ai-difficulty-wrap select{padding-right:40px}
   .join-card>#ai-difficulty-wrap::after{right:16px;bottom:18px}
 }
 @media(prefers-reduced-motion:reduce){
   .join-card>label:has(#name) input,
-  .join-card>#room-field input,
+  .join-card #room-field input,
   .join-card>#ai-difficulty-wrap select{transition:none}
   .join-card>.ai-difficulty-wrap:not(.hidden){animation:none}
 }

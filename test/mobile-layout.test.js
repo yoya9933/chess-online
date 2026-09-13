@@ -25,6 +25,8 @@ test('narrow phones receive stacked controls and parent-sized board', () => {
   assert.match(styles, /\.game-info \.side-tool-grid\{grid-template-columns:1fr!important\}/);
   assert.match(styles, /\.game-info \.in-game-color\{grid-template-columns:1fr!important/);
   assert.match(styles, /\.board\{width:min\(100%,560px\);max-width:100%;touch-action:manipulation\}/);
+  assert.match(styles, /\.actions\{position:static/);
+  assert.doesNotMatch(styles, /\.actions\{position:fixed/);
 });
 
 test('mobile piece glyphs scale down and stay inside circular pieces', () => {

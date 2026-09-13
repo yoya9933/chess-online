@@ -117,8 +117,8 @@
     field.id = 'ai-difficulty-wrap';
     field.className = 'ai-difficulty-wrap hidden';
     field.innerHTML = `AI 難度<select id="ai-difficulty"><option value="easy">簡單</option><option value="normal">普通</option><option value="hard">困難</option></select>`;
-    const roomField = document.querySelector('#room-field');
-    roomField?.insertAdjacentElement('afterend', field);
+    const roomEntry = document.querySelector('.room-entry');
+    roomEntry?.insertAdjacentElement('afterend', field);
     const select = field.querySelector('select');
     select.value = difficulty;
     select.addEventListener('change', () => {

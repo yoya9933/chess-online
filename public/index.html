@@ -42,26 +42,33 @@
       </div>
       <form id="join-form" class="join-card">
         <p class="seal">弈</p>
-        <h2>入局</h2>
-        <fieldset class="mode-choice">
-          <legend>對弈模式</legend>
-          <label><input type="radio" name="game-mode" value="online" checked>線上對局</label>
-          <label><input type="radio" name="game-mode" value="solo">單機對電腦</label>
+        <h2>選擇對局</h2>
+        <fieldset class="mode-choice entry-modes">
+          <legend>你想怎麼下？</legend>
+          <label><input type="radio" name="game-mode" value="online" checked><span><b>和朋友下棋</b><small>建立房間或輸入代碼加入</small></span></label>
+          <label><input type="radio" name="game-mode" value="solo"><span><b>與電腦練習</b><small>單機對弈，不需房間</small></span></label>
+          <label><input type="radio" name="game-mode" value="watch"><span><b>觀戰</b><small>輸入棋友分享的房間代碼</small></span></label>
         </fieldset>
-        <fieldset class="mode-choice variant-choice">
-          <legend>棋局規則</legend>
-          <label><input type="radio" name="game-variant" value="standard" checked>標準象棋</label>
-          <label><input type="radio" name="game-variant" value="jieqi">揭棋模式</label>
-        </fieldset>
-        <label>你的稱呼<input id="name" maxlength="16" placeholder="例如：棋痴老王" required></label>
-        <label id="room-field">房間代碼<input id="room" maxlength="6" placeholder="留空即可建立新房"></label>
-        <fieldset class="color-choice">
-          <legend>選擇陣營</legend>
-          <label><input type="radio" name="preferred-color" value="red" checked><span class="color-disc red">帥</span>紅方</label>
-          <label><input type="radio" name="preferred-color" value="black"><span class="color-disc black">將</span>黑方</label>
-        </fieldset>
-        <button type="submit">開始對弈 <span>→</span></button>
-        <small>建立房間後，分享連結邀請棋友加入</small>
+        <label class="player-name-label">棋手稱呼 <span>必填，會顯示在棋手名單</span><input id="name" maxlength="16" value="棋友" autocomplete="nickname" required></label>
+        <div class="room-entry">
+          <label id="room-field">房間代碼<input id="room" maxlength="6" placeholder="留空建立新房，輸入代碼即可加入" autocomplete="off"></label>
+          <small id="room-help">不填會建立新房；輸入房間代碼可加入棋友的對局。</small>
+        </div>
+        <details class="advanced-settings">
+          <summary>進階設定：棋局規則與陣營</summary>
+          <fieldset class="mode-choice variant-choice">
+            <legend>棋局規則</legend>
+            <label><input type="radio" name="game-variant" value="standard" checked>標準象棋</label>
+            <label><input type="radio" name="game-variant" value="jieqi">揭棋</label>
+            <small>揭棋的棋子開局時蓋住身份，吃子後才翻開。</small>
+          </fieldset>
+          <fieldset class="color-choice">
+            <legend>選擇陣營</legend>
+            <label><input type="radio" name="preferred-color" value="red" checked><span class="color-disc red">帥</span>紅方</label>
+            <label><input type="radio" name="preferred-color" value="black"><span class="color-disc black">將</span>黑方</label>
+          </fieldset>
+        </details>
+        <button id="join-submit" type="submit">建立或加入房間 <span>→</span></button>
       </form>
     </section>
 
@@ -124,7 +131,8 @@
       <div class="board-area">
         <div id="status" class="status">等待棋友加入…</div>
         <div id="sandbox-toolbar" class="sandbox-toolbar">
-          <button id="sandbox-enter" class="secondary" type="button">沙盤推演</button>
+          <button id="sandbox-enter" class="secondary" type="button" aria-describedby="sandbox-help">沙盤推演</button>
+          <small id="sandbox-help">試走不同變化，不會影響正式棋局。</small>
           <div id="sandbox-controls" class="hidden">
             <button id="sandbox-prev" class="secondary" type="button">上一步</button>
             <button id="sandbox-next" class="secondary" type="button">下一步</button>

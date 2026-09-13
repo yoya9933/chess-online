@@ -475,12 +475,21 @@ socket.on("disconnect",()=>{$("#connection").classList.remove("online");$("#conn
 socket.on("players",p=>{players=p;renderPlayers()});
 socket.on("moved",data=>{const priorRequest=undoRequestedBy,base=(sandboxActive||replayActive)?(liveState||state):state,changed=JSON.stringify(base)!==JSON.stringify(data.state);undoRequestedBy=data.undoRequestedBy||null;if(sandboxActive||replayActive){liveState=cloneState(data.state);renderUndo();renderReplay();return}const forward=(data.state.history?.length||0)>(state.history?.length||0),remoteMove=forward?(detectMove(state,data.state)||data.state.lastAction):null;lastMove=remoteMove;state=data.state;selected=null;if(remoteMove)playMoveSound(remoteMove.capture);if(priorRequest===myColor&&!undoRequestedBy)toast(changed?"對方同意悔棋":"對方拒絕悔棋");const givesCheck=Boolean(remoteMove&&!state.winner&&inCheck(state.turn,state.board));render();if(remoteMove)showMoveEffects(remoteMove.capture,state.winner,remoteMove.to,givesCheck);renderUndo()});
 socket.on("restarted",()=>{sandboxActive=false;replayActive=false;liveState=null;lastMove=null;state=initialState();selected=null;render();renderSandbox()});
+function updateEntryMode(){
+  const mode=document.querySelector('input[name="game-mode"]:checked')?.value||"online",roomField=$("#room"),roomEntry=document.querySelector(".room-entry"),submit=$("#join-submit"),help=$("#room-help");
+  roomEntry.classList.toggle("hidden",mode==="solo");roomField.required=mode==="watch";
+  if(mode==="solo"){submit.innerHTML="開始練習 <span>→</span>"}
+  else if(mode==="watch"){roomField.placeholder="輸入棋友分享的房間代碼";help.textContent="觀戰需要棋友分享的房間代碼。";submit.innerHTML="進入觀戰 <span>→</span>"}
+  else{roomField.placeholder="留空建立新房，輸入代碼即可加入";help.textContent="不填會建立新房；輸入房間代碼可加入棋友的對局。";submit.innerHTML="建立或加入房間 <span>→</span>"}
+}
 $("#join-form").onsubmit=e=>{
-  e.preventDefault();ensureAudio();const id=$("#room").value.trim()||Math.random().toString(36).slice(2,8).toUpperCase();
+  e.preventDefault();ensureAudio();const roomCode=$("#room").value.trim().toUpperCase();
   const preferredColor=document.querySelector('input[name="preferred-color"]:checked')?.value||"red";
   const mode=document.querySelector('input[name="game-mode"]:checked')?.value||"online";
   const gameVariant=document.querySelector('input[name="game-variant"]:checked')?.value||"standard";
   if(mode==="solo"){startLocal(preferredColor,$("#name").value,gameVariant);return}
+  if(mode==="watch"){if(window.ChuhePlatform?.watch?.enter)window.ChuhePlatform.watch.enter(roomCode);else toast("觀戰功能載入中，請稍後再試");return}
+  const id=roomCode||Math.random().toString(36).slice(2,8).toUpperCase();
   socket.emit("join-room",{roomId:id,name:$("#name").value,preferredColor,gameVariant},result=>result.error?toast(result.error):showGame(result));
 };
 $("#copy-link").onclick=async()=>{await navigator.clipboard.writeText(location.href);toast("邀請連結已複製")};
@@ -507,6 +516,6 @@ $("#replay-sandbox").onclick=enterSandbox;
 $("#sound-toggle").onclick=()=>{soundEnabled=!soundEnabled;localStorage.setItem("xiangqi-sound",soundEnabled?"on":"off");updateSoundToggle();if(soundEnabled)playMoveSound(false)};
 updateSoundToggle();
 renderSandbox();
-document.querySelectorAll('input[name="game-mode"]').forEach(input=>input.onchange=()=>$("#room-field").classList.toggle("hidden",input.value==="solo"&&input.checked));
+document.querySelectorAll('input[name="game-mode"]').forEach(input=>input.addEventListener("change",updateEntryMode));updateEntryMode();
 const queryRoom=new URLSearchParams(location.search).get("room");if(queryRoom)$("#room").value=queryRoom;
 render();

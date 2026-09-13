@@ -4,6 +4,26 @@ html{overflow-x:hidden}
 @supports (overflow:clip){html,body{overflow-x:clip}}
 main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div,.platform-panel,.clock-panel,.analysis-panel,.history-dialog{min-width:0;max-width:100%}
 
+.lobby{grid-template-columns:minmax(300px,.88fr) minmax(0,1.12fr);gap:clamp(28px,6vw,84px)}
+.lobby>.intro{grid-column:2;grid-row:1}
+.lobby>.join-card{grid-column:1;grid-row:1}
+.lobby:before{font-size:clamp(18px,3.5vw,46px);color:#57d8e30d}
+.join-card:after{content:none}
+.entry-modes{display:grid;grid-template-columns:1fr;gap:7px}
+.entry-modes label{display:flex!important;align-items:center;gap:10px;margin:0!important;padding:10px 12px!important}
+.entry-modes label>span{display:grid;gap:3px}
+.entry-modes label b{color:#e4f7f8;font-size:13px;letter-spacing:0}
+.entry-modes label small,.player-name-label span{color:#8ca5aa;font-size:10px;font-weight:400;letter-spacing:0}
+.player-name-label span{margin-left:5px}
+.room-entry #room-field{margin-bottom:5px}
+.room-entry #room-help{display:block;color:#8ca5aa;font-size:11px;line-height:1.5}
+.advanced-settings{margin:14px 0;color:#bad3d5}
+.advanced-settings summary{padding:10px 0;color:#74dce4;font-size:12px;cursor:pointer}
+.advanced-settings fieldset{margin:8px 0}
+.advanced-settings fieldset>small{display:block;margin-top:8px;color:#8ca5aa;line-height:1.6}
+#join-submit{width:100%;min-height:48px;margin-top:4px}
+.sandbox-toolbar #sandbox-help{display:block;margin:6px 0 10px;color:#8ca5aa;font-size:11px;text-align:center}
+
 @media (max-width:900px){
   main{padding:0 max(14px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-bottom))}
   header{height:72px;gap:10px}
@@ -11,13 +31,15 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   #app-version{margin-left:auto!important;margin-right:4px!important}
   .connection{font-size:11px;white-space:nowrap}
 
-  .lobby{min-height:calc(100vh - 72px);grid-template-columns:1fr;gap:28px;padding:42px 0 56px}
-  .lobby::before{left:0!important;right:0!important;width:100%!important;max-width:100%!important;overflow:hidden;white-space:nowrap;font-size:clamp(24px,8vw,36px)!important}
+  .lobby{min-height:0;grid-template-columns:1fr;gap:24px;padding:18px 0 36px}
+  .lobby>.join-card{grid-column:1;grid-row:1;order:-1}
+  .lobby>.intro{grid-column:1;grid-row:2;order:1}
+  .lobby::before{left:0!important;right:0!important;width:100%!important;max-width:100%!important;overflow:hidden;white-space:nowrap;font-size:clamp(16px,6vw,28px)!important}
   .intro h1{font-size:clamp(34px,10vw,56px);margin:14px 0 20px}
   .intro>p{line-height:1.75}
   .join-card{width:min(100%,560px);justify-self:center;padding:38px 28px 30px}
 
-  .game{display:flex;flex-direction:column;gap:18px;padding:18px 0 92px}
+  .game{display:flex;flex-direction:column;gap:18px;padding:18px 0 max(24px,env(safe-area-inset-bottom))}
   .board-area{order:1;width:100%;min-width:0}
   .game-info{order:2;width:100%;padding:0}
   .board{width:min(100%,560px);max-width:100%;touch-action:manipulation}
@@ -31,7 +53,7 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .sandbox-toolbar,#sandbox-controls,.setup-controls,.clock-config,.clock-custom,.analysis-toolbar,.platform-button-row,
   .setup-controls>*,.clock-config>*,.clock-custom>*,.analysis-toolbar>*,.platform-button-row>*{min-width:0;max-width:100%}
 
-  .actions{position:fixed;z-index:80;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:7px;border:1px solid rgba(216,192,138,.18);border-radius:13px;background:rgba(6,11,14,.93);box-shadow:0 14px 42px rgba(0,0,0,.42);backdrop-filter:blur(16px)}
+  .actions{position:static;z-index:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:14px 0 8px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none}
   .actions .text-button{color:#c9c1b4;text-align:center;font-size:12px}
 }
 
@@ -69,7 +91,6 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .clock-faces{grid-template-columns:repeat(2,minmax(0,1fr))}
   .clock-faces>div,.clock-config select,.clock-config input,.clock-config button,.clock-custom label,.clock-custom input{min-width:0;max-width:100%}
   .analysis-toolbar .secondary,.platform-button-row .secondary{flex:1 1 120px}
-  .actions{grid-template-columns:repeat(3,minmax(0,1fr))!important}
   .actions .text-button{min-width:0;white-space:normal;word-break:keep-all}
 }
 
@@ -80,7 +101,7 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .game-info .in-game-color{grid-template-columns:1fr!important;row-gap:8px!important;min-height:0!important;padding:6px 0!important}
   .game-info .in-game-color>.side-section-title{width:100%!important;height:auto!important;min-height:22px!important;justify-content:center!important;text-align:center!important;padding-top:0!important}
   .intro-features{gap:6px}
-  .actions{gap:4px!important;padding:6px!important}
+  .actions{gap:4px!important;padding:0!important}
   .actions .text-button{padding-inline:4px;font-size:11px!important}
   .clock-faces strong{font-size:1.08rem}
 }
@@ -102,7 +123,7 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .players{margin:10px 0}
   .player{padding:8px 0;min-height:38px}
   .side-section{margin-top:10px;padding-top:8px}
-  .actions{left:10px;right:auto;width:min(28vw,250px);bottom:6px}
+  .actions{position:static;width:auto;display:grid;grid-template-columns:1fr}
 }
 
 @media (hover:none) and (pointer:coarse){
