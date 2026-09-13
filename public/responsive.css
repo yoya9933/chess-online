@@ -4,16 +4,13 @@ html{overflow-x:hidden}
 @supports (overflow:clip){html,body{overflow-x:clip}}
 main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div,.platform-panel,.clock-panel,.analysis-panel,.history-dialog{min-width:0;max-width:100%}
 
-.lobby{grid-template-columns:minmax(300px,.88fr) minmax(0,1.12fr);gap:clamp(28px,6vw,84px)}
-.lobby>.intro{grid-column:2;grid-row:1}
-.lobby>.join-card{grid-column:1;grid-row:1}
-.lobby:before{font-size:clamp(18px,3.5vw,46px);color:#57d8e30d}
-.join-card:after{content:none}
-.entry-modes{display:grid;grid-template-columns:1fr;gap:7px}
-.entry-modes label{display:flex!important;align-items:center;gap:10px;margin:0!important;padding:10px 12px!important}
-.entry-modes label>span{display:grid;gap:3px}
-.entry-modes label b{color:#e4f7f8;font-size:13px;letter-spacing:0}
-.entry-modes label small,.player-name-label span{color:#8ca5aa;font-size:10px;font-weight:400;letter-spacing:0}
+.lobby>.intro{grid-column:1;grid-row:1}
+.lobby>.join-card{grid-column:2;grid-row:1}
+.entry-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.entry-modes label{display:flex!important;align-items:flex-start;gap:6px;margin:0!important;padding:10px 7px!important}
+.entry-modes label>span{display:grid;gap:4px}
+.entry-modes label b{color:#e4f7f8;font-size:12px;letter-spacing:0;line-height:1.45}
+.entry-modes label small,.player-name-label span{color:#8ca5aa;font-size:10px;font-weight:400;letter-spacing:0;line-height:1.45}
 .player-name-label span{margin-left:5px}
 .room-entry #room-field{margin-bottom:5px}
 .room-entry #room-help{display:block;color:#8ca5aa;font-size:11px;line-height:1.5}
@@ -34,7 +31,7 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .lobby{min-height:0;grid-template-columns:1fr;gap:24px;padding:18px 0 36px}
   .lobby>.join-card{grid-column:1;grid-row:1;order:-1}
   .lobby>.intro{grid-column:1;grid-row:2;order:1}
-  .lobby::before{left:0!important;right:0!important;width:100%!important;max-width:100%!important;overflow:hidden;white-space:nowrap;font-size:clamp(16px,6vw,28px)!important}
+  .lobby::before{left:0!important;right:0!important;width:100%!important;max-width:100%!important;overflow:hidden;white-space:nowrap;font-size:clamp(24px,8vw,36px)!important}
   .intro h1{font-size:clamp(34px,10vw,56px);margin:14px 0 20px}
   .intro>p{line-height:1.75}
   .join-card{width:min(100%,560px);justify-self:center;padding:38px 28px 30px}
@@ -74,6 +71,10 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .join-card .seal{right:18px;top:12px;font-size:20px}
   .mode-choice,.color-choice{gap:6px}
   .mode-choice label,.color-choice label{padding:10px 7px;font-size:11px}
+  .entry-modes{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px}
+  .entry-modes label{align-items:flex-start;gap:4px;padding:9px 5px!important}
+  .entry-modes label b{font-size:11px}
+  .entry-modes label small{font-size:9px;line-height:1.35}
 
   .game{width:100%;gap:14px!important;padding-top:12px}
   .game-info h2{font-size:26px}
@@ -96,6 +97,7 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
 
 @media (max-width:380px){
   .mode-choice,.color-choice{display:grid!important;grid-template-columns:1fr!important}
+  .entry-modes{grid-template-columns:repeat(3,minmax(0,1fr))!important}
   .game-info .side-tool-grid{grid-template-columns:1fr!important}
   .game-info .side-tool-grid #setup-enter{grid-column:auto!important}
   .game-info .in-game-color{grid-template-columns:1fr!important;row-gap:8px!important;min-height:0!important;padding:6px 0!important}
