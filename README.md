@@ -1,6 +1,6 @@
 # 楚河棋局
 
-科技風線上中國象棋平台。**目前版本：v1.24.1**
+科技風線上中國象棋平台。**目前版本：v1.24.3**
 
 正式站：<https://chuhe-xiangqi-online.sean8411.workers.dev>
 
@@ -28,9 +28,9 @@ AI 搜尋統計可由瀏覽器執行 `ChuhePlatform.ai.lastSearch` 查看；最�
 
 ## 驗證與部署
 
-`npm run check:version → npm test → npm run test:e2e → npm run test:browser → npm run build`
+發新版只需執行 `npm run release:patch`，再提交並推送 `main`。GitHub Actions 會自動驗證、套用 D1 migration、部署 Cloudflare Worker，並建立對應版本的 Git tag 與 GitHub Release。
 
-全部通過後才部署 Cloudflare，並自動建立同版本 Git tag 與 GitHub Release。
+推送前可在本機執行 `npm run check:version`、`npm test`、`npm run test:e2e`、`npm run test:browser` 與 `npm run build`。
 
 ## 版本紀錄
 
