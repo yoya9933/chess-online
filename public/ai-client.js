@@ -237,7 +237,8 @@
     return repeats >= 2 || alternative.score >= originalScore - 120 ? alternative.move : choice;
   }
 
-  makeAiMove = function makeAiMoveV4() {
+  window.ChuheAIClient = {
+  makeMove() {
     if (!localMode || sandboxActive || replayActive || setupActive || state.winner || state.turn === myColor) {
       aiThinking = false;
       render();
@@ -258,34 +259,9 @@
     }
 
     const { from, to } = choice;
-    const moving = state.board[from.y][from.x];
-    const captured = state.board[to.y][to.x];
-    const beforePosition = positionSnapshot(state);
-    const wasHidden = Boolean(moving.h);
-    const notationMoving = { ...moving, t: moving.h ? moving.o : moving.t };
-
-    state.board[to.y][to.x] = moving;
-    state.board[from.y][from.x] = null;
-    if (state.board[to.y][to.x]?.h) state.board[to.y][to.x].h = false;
-    lastMove = { from, to, capture: Boolean(captured), reveal: wasHidden };
-
-    if (captured) {
-      state.captures = state.captures || { red: [], black: [] };
-      state.captures[aiColor].push({ t: captured.t, c: captured.c, hidden: Boolean(captured.h) });
-    }
-
-    if (captured?.t === 'K') state.winner = aiColor;
-    state.turn = aiColor === 'red' ? 'black' : 'red';
-    if (!state.winner && !hasAnyLegalMove(state.turn)) state.winner = aiColor;
-
-    state.lastAction = { from, to, capture: Boolean(captured), reveal: wasHidden };
-    recordMove(from, to, notationMoving, captured, beforePosition);
     aiThinking = false;
-    playMoveSound(Boolean(captured));
-    const givesCheck = !state.winner && inCheck(state.turn, state.board);
-    render();
-    showMoveEffects(Boolean(captured), state.winner, to, givesCheck);
-  };
+    applyMove(from, to, { record: true, saveSandbox: false });
+  } };
 
   window.ChuhePlatform = window.ChuhePlatform || {};
   window.ChuhePlatform.ai = {

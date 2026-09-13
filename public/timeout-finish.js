@@ -4,25 +4,11 @@
   const platform = window.ChuhePlatform = window.ChuhePlatform || {};
   const runtime = platform.timeoutFinish = platform.timeoutFinish || { lastShownKey: null };
 
-  function colorName(color) {
-    return color === 'red' ? '紅方' : color === 'black' ? '黑方' : '未知方';
-  }
+  const colorName = (color) => window.ChuheText.colorName(color, '未知方');
 
   function timeoutCopy(result) {
-    if (!result || result.type !== 'timeout') return null;
-    const loser = result.loser === 'black' ? 'black' : 'red';
-    const winner = result.winner === 'red' || result.winner === 'black'
-      ? result.winner
-      : (loser === 'red' ? 'black' : 'red');
-    const resultText = result.resultText || `${colorName(loser)}超時，${colorName(winner)}勝`;
-    return {
-      loser,
-      winner,
-      title: '時間到',
-      loserText: `${colorName(loser)}超時`,
-      winnerText: `${colorName(winner)}勝`,
-      resultText,
-    };
+    const copy = window.ChuheText.timeout(result, colorName);
+    return copy ? { ...copy, title: '時間到' } : null;
   }
 
   function localClockExpired() {
@@ -94,21 +80,15 @@
     if (!authoritativeTimeout && !pending) document.querySelector('.timeout-fx')?.remove();
   }
 
-  const baseRender = render;
-  render = function timeoutFinishRender() {
-    baseRender();
-    syncTimeoutFinish();
-  };
-
-  const baseClickCell = clickCell;
-  clickCell = function timeoutFinishClickGuard(...args) {
+  window.ChuheAppEvents.on('render', syncTimeoutFinish);
+  window.ChuheAppEvents.on('beforeClick', () => {
     if (state?.result?.finished || localClockExpired()) {
       selected = null;
       syncTimeoutFinish();
-      return;
+      return false;
     }
-    return baseClickCell(...args);
-  };
+    return true;
+  });
 
   window.addEventListener('chuhe:clock-expired-change', () => syncTimeoutFinish());
   runtime.render = syncTimeoutFinish;

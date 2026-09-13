@@ -1,26 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { createTestHarness } from 'wrangler';
+import { startHarness } from './harness.mjs';
 
-const server = createTestHarness({ workers: [{ configPath: './wrangler.jsonc' }] });
-const worker = server.getWorker();
+const { server, request: call, postRoom } = await startHarness();
 const room = `C${randomUUID().replace(/-/g, '').slice(0, 5)}`.toUpperCase();
 const red = randomUUID();
 const black = randomUUID();
 
-async function call(path, { method = 'GET', token, body } = {}) {
-  const headers = {};
-  if (token) headers['X-Player-Token'] = token;
-  if (body) headers['Content-Type'] = 'application/json';
-  const response = await server.fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  const data = await response.json();
-  assert.equal(response.ok, true, `${method} ${path}: ${JSON.stringify(data)}`);
-  return data;
-}
-const postRoom = (token, body) => call('/api/rooms', { method: 'POST', token, body });
-
-await server.listen();
-await worker.applyD1Migrations('DB');
 try {
   await postRoom(red, { action: 'join', roomId: room, name: 'Clock Red', preferredColor: 'red' });
   await postRoom(black, { action: 'join', roomId: room, name: 'Clock Black', preferredColor: 'black' });

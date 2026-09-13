@@ -13,15 +13,6 @@
 
   if (!game || !gameInfo) return;
 
-  const previousRender = render;
-  const previousRenderPlayers = renderPlayers;
-  const previousStartLocal = startLocal;
-  const previousShowGame = showGame;
-
-  function hasStarted() {
-    return Boolean(state?.lastAction) || (Array.isArray(state?.history) && state.history.length > 1);
-  }
-
   function canChangeSide() {
     const isPlayer = myColor === "red" || myColor === "black";
     return isPlayer && !hasStarted() && !sandboxActive && !replayActive;
@@ -60,7 +51,7 @@
     restoreRestartButton();
   }
 
-  renderCaptured = function redesignedCapturedRecord() {
+  function renderCapturedRecord() {
     const panel = document.querySelector("#captured-panel");
     const list = document.querySelector("#captured-list");
     const visible = state.variant === "jieqi" && (myColor === "red" || myColor === "black");
@@ -90,99 +81,13 @@
     list.innerHTML = group(myColor, "我方吃子") + group(opponent, "對方吃子");
     const note = panel.querySelector("small");
     if (note) note.textContent = "我方暗吃顯示棋種與暗標記；對方暗吃只顯示暗";
-  };
+  }
+  window.ChuheAppEvents.on('renderCaptured', renderCapturedRecord);
 
-  renderSideChoice = function redesignedSideChoice() {
-    const red = document.querySelector("#choose-red");
-    const black = document.querySelector("#choose-black");
-    const wrapper = document.querySelector(".in-game-color");
-    if (!red || !black) return;
-
-    const unlocked = canChangeSide();
-    red.classList.toggle("active", myColor === "red");
-    black.classList.toggle("active", myColor === "black");
-    red.setAttribute("aria-pressed", String(myColor === "red"));
-    black.setAttribute("aria-pressed", String(myColor === "black"));
-    red.disabled = myColor === "red" || !unlocked;
-    black.disabled = myColor === "black" || !unlocked;
-    wrapper?.classList.toggle("side-choice-locked", !unlocked);
-
-    const reason = hasStarted() ? "第一手落下後不可換邊；重新開局後會再次開放" : "開局前可切換陣營";
-    red.title = reason;
-    black.title = reason;
-  };
-
-  changeSide = async function changeSideBeforeFirstMove(color) {
-    if (color === myColor) return;
-    if (!canChangeSide()) {
-      toast("第一手落下後不可換邊；請先重新開局");
-      renderSideChoice();
-      return;
-    }
-
-    if (localMode) {
-      const playerName = players.find((player) => player.name !== "電腦棋手")?.name || "玩家";
-      aiThinking = false;
-      myColor = color;
-      players = [
-        { name: playerName, color },
-        { name: "電腦棋手", color: color === "red" ? "black" : "red" },
-      ];
-      selected = null;
-      renderPlayers();
-      toast(`已切換為${color === "red" ? "紅方" : "黑方"}`);
-      scheduleAiMove();
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/change-side", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Player-Token": playerToken,
-        },
-        body: JSON.stringify({ roomId, color }),
-        cache: "no-store",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "換邊失敗");
-      myColor = data.color;
-      players = data.players || players;
-      stateRevision = Number.isFinite(data.revision) ? data.revision : stateRevision;
-      lastPlayers = JSON.stringify(players);
-      selected = null;
-      renderPlayers();
-      toast(data.swapped ? "雙方已交換陣營" : `已切換為${myColor === "red" ? "紅方" : "黑方"}`);
-    } catch (error) {
-      toast(error.message || "換邊失敗");
-      await pollRoom();
-    }
-  };
-
-  render = function featureRender() {
-    previousRender();
-    applySoloPanel();
-    renderSideChoice();
-  };
-
-  renderPlayers = function featureRenderPlayers() {
-    previousRenderPlayers();
-    applySoloPanel();
-    renderSideChoice();
-  };
-
-  startLocal = function featureStartLocal(color, name, variant = "standard") {
-    previousStartLocal(color, name, variant);
-    applySoloPanel();
-    renderSideChoice();
-  };
-
-  showGame = function featureShowGame(result) {
-    previousShowGame(result);
-    applySoloPanel();
-    renderSideChoice();
-  };
+  window.ChuheAppEvents.on('render', () => { applySoloPanel(); renderSideChoice(); });
+  window.ChuheAppEvents.on('renderPlayers', () => { applySoloPanel(); renderSideChoice(); });
+  window.ChuheAppEvents.on('startLocal', () => { applySoloPanel(); renderSideChoice(); });
+  window.ChuheAppEvents.on('showGame', () => { applySoloPanel(); renderSideChoice(); });
 
   document.querySelector("#choose-red").onclick = () => changeSide("red");
   document.querySelector("#choose-black").onclick = () => changeSide("black");
@@ -190,7 +95,6 @@
   applySoloPanel();
   renderSideChoice();
 })();
-
 (() => {
   const header = document.querySelector("header");
   const connection = document.querySelector("#connection");
@@ -230,39 +134,4 @@
         : `版本 v${version}`;
     })
     .catch(() => {});
-})();
-
-(() => {
-  roomRequest = async function secureRoomRequest(method, payload) {
-    const safePayload = payload ? { ...payload } : {};
-    delete safePayload.token;
-    const response = await fetch("/api/rooms", {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Player-Token": playerToken,
-      },
-      body: method === "POST" ? JSON.stringify(safePayload) : undefined,
-      cache: "no-store",
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "連線失敗");
-    return data;
-  };
-
-  pollRoom = async function securePollRoom() {
-    if (!roomId) return;
-    try {
-      const response = await fetch(`/api/rooms?room=${encodeURIComponent(roomId)}`, {
-        headers: { "X-Player-Token": playerToken },
-        cache: "no-store",
-      });
-      const data = await response.json();
-      if (response.ok) {
-        $("#connection").classList.add("online");
-        $("#connection").innerHTML = "<i></i> 已連線";
-        applyRemote(data);
-      }
-    } catch {}
-  };
 })();

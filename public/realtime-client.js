@@ -14,8 +14,8 @@
     socket.addEventListener('message',(event)=>{let data=null;try{data=JSON.parse(event.data)}catch{}if(data?.type==='room-update')window.xiangqiPerformance?.forceSync?.()||pollRoom();if(data?.type==='presence')applyPresence(data)});
     socket.addEventListener('close',()=>{if(realtime.socket===socket)realtime.socket=null;setConnected(false);realtime.attempts+=1;scheduleReconnect()});socket.addEventListener('error',()=>setConnected(false));
   }
-  const baseShowGame=showGame;showGame=function realtimeShowGame(result){baseShowGame(result);setTimeout(connectRealtime,0)};
-  const baseStartLocal=startLocal;startLocal=function realtimeStartLocal(...args){closeSocket();return baseStartLocal(...args)};
+  window.ChuheAppEvents.on('showGame', () => setTimeout(connectRealtime, 0));
+  window.ChuheAppEvents.on('startLocal', closeSocket);
   window.addEventListener('online',connectRealtime);window.addEventListener('offline',()=>setConnected(false));document.addEventListener('visibilitychange',()=>{if(!document.hidden)connectRealtime()});window.addEventListener('beforeunload',closeSocket);
   realtime.connect=connectRealtime;realtime.close=closeSocket;if(roomId&&!localMode)connectRealtime();
 })();

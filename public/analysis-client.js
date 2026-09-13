@@ -11,11 +11,7 @@
     const history = currentHistory();
     if (!history.length) return;
     if (!replayActive) startReplay();
-    const list = liveState?.history || history;
-    const next = Math.max(0, Math.min(Number(index), list.length - 1));
-    replayIndex = next;
-    state = { ...cloneState(list[next].position), history: cloneState(list) };
-    selected = null; lastMove = null; render();
+    jumpToReplay(index);
   }
   function renderMoveList() {
     const list = document.querySelector('#analysis-moves');
@@ -81,8 +77,7 @@
   }
 
   ensurePanel();
-  const baseRenderReplay = renderReplay;
-  renderReplay = function analysisReplayRender() { baseRenderReplay(); ensurePanel(); renderAnalysis(); };
+  window.ChuheAppEvents.on('renderReplay', () => { ensurePanel(); renderAnalysis(); });
   analysis.jumpTo = jumpTo;
   analysis.parse = codec.parse;
   renderAnalysis();

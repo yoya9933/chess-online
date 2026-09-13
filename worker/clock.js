@@ -1,12 +1,4 @@
-function cleanRoomId(value) {
-  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-}
-function playerColor(room, token) {
-  if (token && token === room.red_token) return 'red';
-  if (token && token === room.black_token) return 'black';
-  return 'spectator';
-}
-function opposite(color) { return color === 'red' ? 'black' : 'red'; }
+import { cleanRoomId, databaseUnavailable, getRoom, opposite, playerColor, requestJson } from './shared.js';
 
 export function settleClockValue(clock, now = Date.now()) {
   if (!clock?.configured || !clock.started || !clock.runningSince || !['red', 'black'].includes(clock.active)) {
@@ -45,10 +37,6 @@ export function resetClockForRestart(clock) {
   };
 }
 
-async function getRoom(db, roomId) {
-  return db.prepare('SELECT * FROM rooms WHERE room_id = ?').bind(roomId).first();
-}
-
 async function writeState(db, room, state, bumpRevision = false) {
   const sql = bumpRevision
     ? 'UPDATE rooms SET state = ?, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?'
@@ -75,7 +63,7 @@ async function settleRoomClock(db, room, now, bumpOnTimeout = true) {
 export async function beforeRoomMutationClock(request, env) {
   if (!env?.DB || request.method !== 'POST') return null;
   let body;
-  try { body = await request.json(); } catch { return null; }
+  try { body = await requestJson(request, env.__requestContext); } catch { return null; }
   const isMove = body.action === 'move';
   const isUndoAccept = body.action === 'respond-undo' && Boolean(body.accept);
   const isRestart = body.action === 'restart';
@@ -87,25 +75,32 @@ export async function beforeRoomMutationClock(request, env) {
   if (isRestart) {
     const state = JSON.parse(room.state);
     const clock = resetClockForRestart(state.clock);
-    return clock ? { timedOut: null, roomId, clock, restart: true } : null;
+    const context = { roomId, room };
+    if (env.__requestContext) env.__requestContext.room = context;
+    return clock ? { ...context, timedOut: null, clock, restart: true } : context;
   }
 
   const settled = await settleRoomClock(env.DB, room, Date.now(), true);
-  if (settled.timedOut) return { timedOut: settled.timedOut, roomId };
-  if (isUndoAccept && settled.state?.clock?.configured) {
-    return { timedOut: null, roomId, clock: settled.state.clock };
+  if (settled.changed) room.state = JSON.stringify(settled.state);
+  else if (JSON.stringify(settled.state) !== room.state) {
+    Object.assign(room, await getRoom(env.DB, roomId) || room);
   }
-  return null;
+  const context = { roomId, room };
+  if (env.__requestContext) env.__requestContext.room = context;
+  if (settled.timedOut) return { ...context, timedOut: settled.timedOut };
+  if (isUndoAccept && settled.state?.clock?.configured) {
+    return { ...context, timedOut: null, clock: settled.state.clock };
+  }
+  return context;
 }
 
 export async function afterRoomMutationClock(request, env, responseData, context = null) {
   if (!env?.DB || request.method !== 'POST' || !responseData?.roomId) return false;
   let body;
-  try { body = await request.json(); } catch { return false; }
+  try { body = await requestJson(request, env.__requestContext); } catch { return false; }
 
   if (body.action === 'restart' && context?.restart && context?.clock) {
-    const room = await getRoom(env.DB, cleanRoomId(responseData.roomId));
-    if (!room) return false;
+    const room = { room_id: cleanRoomId(responseData.roomId), state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
     const state = JSON.parse(room.state);
     state.clock = context.clock;
     const result = await writeState(env.DB, room, state, false);
@@ -113,8 +108,7 @@ export async function afterRoomMutationClock(request, env, responseData, context
   }
 
   if (body.action === 'respond-undo' && Boolean(body.accept) && context?.clock) {
-    const room = await getRoom(env.DB, cleanRoomId(responseData.roomId));
-    if (!room) return false;
+    const room = { room_id: cleanRoomId(responseData.roomId), state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
     const state = JSON.parse(room.state);
     if (state.result?.finished || state.winner) return false;
     state.clock = resumeClockAfterUndo(context.clock, state.turn, Date.now());
@@ -123,8 +117,7 @@ export async function afterRoomMutationClock(request, env, responseData, context
   }
 
   if (body.action !== 'move') return false;
-  const room = await getRoom(env.DB, cleanRoomId(responseData.roomId));
-  if (!room) return false;
+  const room = { room_id: cleanRoomId(responseData.roomId), state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
   const state = JSON.parse(room.state);
   if (!state.clock?.configured || state.result?.finished || state.winner) return false;
   const mover = opposite(state.turn);
@@ -139,11 +132,11 @@ export async function afterRoomMutationClock(request, env, responseData, context
 }
 
 export async function handleClock(request, env) {
-  if (!env?.DB) return Response.json({ error: 'DB binding is unavailable' }, { status: 500 });
+  if (!env?.DB) return databaseUnavailable();
   const url = new URL(request.url);
   let body = {};
   if (request.method === 'POST') {
-    try { body = await request.json(); } catch { return Response.json({ error: 'JSON 格式無效' }, { status: 400 }); }
+    try { body = await requestJson(request, env.__requestContext); } catch { return Response.json({ error: 'JSON 格式無效' }, { status: 400 }); }
   }
   const roomId = cleanRoomId(request.method === 'GET' ? url.searchParams.get('room') : body.roomId);
   const token = String(request.headers.get('X-Player-Token') || '');

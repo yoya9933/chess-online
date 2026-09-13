@@ -1,25 +1,6 @@
+import { cleanRoomId, databaseUnavailable, getRoom, json, playerColor, requestJson, requestToken } from './shared.js';
+
 const STALE_AFTER_MS = 120_000;
-
-function cleanRoomId(value) {
-  return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
-}
-
-function json(data, status = 200) {
-  return Response.json(data, {
-    status,
-    headers: { "Cache-Control": "no-store" },
-  });
-}
-
-function requestToken(request, fallback = "") {
-  return String(request.headers.get("X-Player-Token") || fallback || "").slice(0, 80);
-}
-
-function playerColor(room, token) {
-  if (token && token === room.red_token) return "red";
-  if (token && token === room.black_token) return "black";
-  return "spectator";
-}
 
 function players(room) {
   const output = [];
@@ -28,20 +9,16 @@ function players(room) {
   return output;
 }
 
-function hasStarted(state) {
-  return Boolean(state?.lastAction) || (Array.isArray(state?.history) && state.history.length > 1);
-}
-
 export async function handleChangeSide(request, env) {
   try {
-    const body = await request.json();
+    const body = await requestJson(request, env.__requestContext);
     const roomId = cleanRoomId(body.roomId);
     const token = requestToken(request, body.token);
     const target = body.color === "black" ? "black" : "red";
     if (!roomId || !token) return json({ error: "房間資料無效" }, 400);
-    if (!env?.DB) return json({ error: "DB binding is unavailable" }, 500);
+    if (!env?.DB) return databaseUnavailable();
 
-    let room = await env.DB.prepare("SELECT * FROM rooms WHERE room_id = ?").bind(roomId).first();
+    let room = await getRoom(env.DB, roomId);
     if (!room) return json({ error: "找不到房間" }, 404);
 
     const color = playerColor(room, token);
@@ -49,7 +26,7 @@ export async function handleChangeSide(request, env) {
     if (target === color) return json({ color, players: players(room), revision: room.revision, swapped: false });
 
     const state = JSON.parse(room.state);
-    if (hasStarted(state)) return json({ error: "第一手落下後不可換邊；請先重新開局" }, 409);
+    if (state.lastAction || (Array.isArray(state.history) && state.history.length > 1)) return json({ error: "第一手落下後不可換邊；請先重新開局" }, 409);
 
     const now = Date.now();
     const expectedRevision = Number(room.revision || 0);
@@ -82,7 +59,7 @@ export async function handleChangeSide(request, env) {
 
     if (!result?.meta?.changes) return json({ error: "房間已更新，請再試一次" }, 409);
 
-    room = await env.DB.prepare("SELECT * FROM rooms WHERE room_id = ?").bind(roomId).first();
+    room = await getRoom(env.DB, roomId);
     return json({
       color: playerColor(room, token),
       players: players(room),

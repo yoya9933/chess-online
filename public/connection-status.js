@@ -26,29 +26,23 @@
     }
   }
 
-  pollRoom = async function resilientPollRoom() {
-    if (!roomId || localMode) return;
+  window.ChuheAppEvents.on('beforePoll', () => {
+    if (!roomId || localMode) return false;
     if (!navigator.onLine) {
       consecutiveFailures = Math.max(consecutiveFailures, 3);
       setConnectionState("offline");
-      return;
+      return false;
     }
-
-    try {
-      const response = await fetch(`/api/rooms?room=${encodeURIComponent(roomId)}`, {
-        headers: { "X-Player-Token": playerToken },
-        cache: "no-store",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "同步失敗");
-      consecutiveFailures = 0;
-      setConnectionState("online");
-      applyRemote(data);
-    } catch {
-      consecutiveFailures += 1;
-      setConnectionState(consecutiveFailures >= 3 ? "offline" : "reconnecting");
-    }
-  };
+    return true;
+  });
+  window.ChuheAppEvents.on('pollSuccess', () => {
+    consecutiveFailures = 0;
+    setConnectionState("online");
+  });
+  window.ChuheAppEvents.on('pollError', () => {
+    consecutiveFailures += 1;
+    setConnectionState(consecutiveFailures >= 3 ? "offline" : "reconnecting");
+  });
 
   window.addEventListener("offline", () => {
     consecutiveFailures = Math.max(consecutiveFailures, 3);

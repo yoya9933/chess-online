@@ -1,8 +1,5 @@
 (() => {
-  const pieceNames = {
-    red: { R: '俥', H: '傌', E: '相', A: '仕', K: '帥', C: '炮', P: '兵' },
-    black: { R: '車', H: '馬', E: '象', A: '士', K: '將', C: '砲', P: '卒' },
-  };
+  const pieceNames = names;
   let focusPoint = { x: 4, y: 9 };
 
   function coordinateLabel(x, y) {
@@ -115,16 +112,12 @@
     }
   });
 
-  const baseRender = render;
-  render = function accessibleRender() {
-    baseRender();
+  function accessibleRender() {
     enhanceBoard();
     enhanceLiveRegions();
-  };
+  }
 
-  const baseRenderPlayers = renderPlayers;
-  renderPlayers = function accessibleRenderPlayers() {
-    baseRenderPlayers();
+  function accessibleRenderPlayers() {
     const nodes = Array.from(document.querySelectorAll('#players .player'));
     nodes.forEach((node, index) => {
       const player = players[index];
@@ -141,7 +134,9 @@
       text.textContent = presence;
       text.dataset.state = player.online === false ? 'offline' : 'online';
     });
-  };
+  }
+  window.ChuheAppEvents.on('render', accessibleRender);
+  window.ChuheAppEvents.on('renderPlayers', accessibleRenderPlayers);
 
   enhanceLiveRegions();
   render();

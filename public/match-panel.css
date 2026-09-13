@@ -26,7 +26,7 @@
 .game-info .side-tool-grid #setup-enter{grid-column:1/-1}
 .game-info #sound-toggle[aria-pressed="true"]{border-color:rgba(216,192,138,.26);background:rgba(216,192,138,.05);box-shadow:none}
 .game-info #sound-toggle[aria-pressed="false"]{opacity:.58}
-.game-info .in-game-color{display:block;margin-top:18px;color:#9aa8a6}
+.game-info .in-game-color{margin-top:18px;color:#9aa8a6}
 .game-info .side-choice-row{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid rgba(255,255,255,.065);border-radius:11px;background:rgba(0,0,0,.16)}
 .game-info .side-choice-row .side-button{width:100%;min-height:38px;margin:0;padding:8px 9px;border:0;border-radius:8px;background:transparent;color:#7f8d8c;font-size:11px;font-weight:700;letter-spacing:.06em;transition:background .15s ease,color .15s ease,box-shadow .15s ease}
 .game-info .side-choice-row .side-button:hover:not(:disabled){background:rgba(255,255,255,.045);color:#d7dfde}

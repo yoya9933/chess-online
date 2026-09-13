@@ -9,10 +9,6 @@
 
   if (!board || !status || !enterButton || !previousButton || !nextButton || !exitButton) return;
 
-  const originalPollRoom = pollRoom;
-  const originalRender = render;
-  const originalRenderSandbox = renderSandbox;
-
   function sandboxStatusText() {
     const winner = state?.winner;
     if (winner) return `推演結果：${winner === "red" ? "紅方" : "黑方"}獲勝`;
@@ -27,22 +23,12 @@
     if (connection) connection.innerHTML = "<i></i> SANDBOX";
   }
 
-  pollRoom = async function patchedPollRoom() {
-    if (sandboxActive) return;
-    return originalPollRoom();
-  };
+  window.ChuheAppEvents.on('beforePoll', () => !sandboxActive);
+  window.ChuheAppEvents.on('render', applySandboxPresentation);
+  window.ChuheAppEvents.on('renderSandbox', () => board.classList.toggle("sandbox-frame", sandboxActive));
 
-  render = function patchedRender() {
-    originalRender();
-    applySandboxPresentation();
-  };
-
-  renderSandbox = function patchedRenderSandbox() {
-    originalRenderSandbox();
-    board.classList.toggle("sandbox-frame", sandboxActive);
-  };
-
-  enterSandbox = function gomokuStyleEnterSandbox() {
+  window.ChuheSandbox = {
+  enter() {
     if (!replayActive) liveState = cloneState(state);
     replayActive = false;
     const initialSnapshot = cloneState(state);
@@ -55,9 +41,9 @@
     renderSandbox();
     render();
     renderUndo();
-  };
+  },
 
-  stepSandbox = function gomokuStyleStepSandbox(delta) {
+  step(delta) {
     const nextIndex = sandboxIndex + delta;
     if (nextIndex < 0 || nextIndex >= sandboxHistory.length) return;
     sandboxIndex = nextIndex;
@@ -66,9 +52,9 @@
     lastMove = null;
     renderSandbox();
     render();
-  };
+  },
 
-  exitSandbox = function gomokuStyleExitSandbox() {
+  exit() {
     sandboxActive = false;
     state = cloneState(liveState || state);
     liveState = null;
@@ -87,8 +73,8 @@
     }
 
     if (connection) connection.innerHTML = "<i></i> 重新同步中";
-    void originalPollRoom();
-  };
+    void pollRoom();
+  } };
 
   enterButton.onclick = enterSandbox;
   previousButton.onclick = () => stepSandbox(-1);

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertCurrentShell } from '../scripts/assertions.js';
 
 const loader = readFileSync(new URL('../public/enhancements-loader.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../public/responsive.css', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-const version = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
 const browser = readFileSync(new URL('../e2e/browser-smoke.sh', import.meta.url), 'utf8');
 
 test('responsive stylesheet is the single final mobile layer', () => {
@@ -40,7 +40,7 @@ test('mobile header can wrap version metadata without horizontal overflow', () =
 });
 
 test('PWA and browser smoke use current responsive asset and narrow widths', () => {
-  assert.ok(sw.includes(`chuhe-shell-v${version}`));
+  assertCurrentShell(sw);
   assert.match(sw, /responsive\.css/);
   assert.doesNotMatch(sw, /mobile-hardening\.css/);
   assert.match(browser, /--window-size=390,844/);

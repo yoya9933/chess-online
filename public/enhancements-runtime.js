@@ -33,20 +33,15 @@
     tone(ctx, 245, now + 0.022, 0.07, 0.05, 'sine');
   }
 
-  playMoveSound = function enhancedMoveSound(capture = false) {
-    playChessSfx(capture ? 'capture' : 'move');
-  };
-
-  const baseShowMoveEffects = showMoveEffects;
-  showMoveEffects = function enhancedMoveEffects(capture, winner, to, check = false) {
-    baseShowMoveEffects(capture, winner, to, check);
+  window.ChuheSfx = { playMoveSound: (capture) => playChessSfx(capture ? 'capture' : 'move') };
+  window.ChuheAppEvents.on('moveEffects', ({ capture, winner, check }) => {
     if (winner) {
       const outcome = winner === myColor || (localMode && winner === myColor) ? 'victory' : 'defeat';
       setTimeout(() => playChessSfx(outcome), capture ? 240 : 80);
     } else if (check) {
       setTimeout(() => playChessSfx('check'), capture ? 190 : 70);
     }
-  };
+  });
 
   updateSoundToggle();
 })();
@@ -111,42 +106,41 @@
     restart: [document.querySelector('#restart'), '重新開局中…'],
     'request-undo': [document.querySelector('#undo-request'), '送出請求中…'],
     'respond-undo': [document.querySelector('#undo-accept'), '處理中…'],
-    'change-color': [null, '切換中…'],
     'custom-setup': [document.querySelector('#setup-save'), '套用中…'],
     move: [null, '同步中…'],
   };
 
-  const baseEmit = socket.emit.bind(socket);
-  socket.emit = async function roomUxEmit(event, payload, callback) {
+  function beginOperation({ event }) {
     const [control, busyLabel] = controls[event] || [];
     pendingOperations += 1;
     document.body.classList.add('network-busy');
-    if (event === 'change-color') {
-      setControlBusy(document.querySelector('#choose-red'), true, '切換中…');
-      setControlBusy(document.querySelector('#choose-black'), true, '切換中…');
-    } else {
-      setControlBusy(control, true, busyLabel);
-    }
+    setControlBusy(control, true, busyLabel);
 
-    try {
-      return await baseEmit(event, payload, callback);
-    } finally {
-      pendingOperations = Math.max(0, pendingOperations - 1);
-      if (event === 'change-color') {
-        setControlBusy(document.querySelector('#choose-red'), false);
-        setControlBusy(document.querySelector('#choose-black'), false);
-        if (typeof renderSideChoice === 'function') renderSideChoice();
-      } else {
-        setControlBusy(control, false);
-      }
-      if (!pendingOperations) document.body.classList.remove('network-busy');
-    }
-  };
+    return { event, control };
+  }
 
-  const baseRenderPlayers = renderPlayers;
-  renderPlayers = function roomUxRenderPlayers() {
+  function finishOperation({ event, control }) {
+    pendingOperations = Math.max(0, pendingOperations - 1);
+    setControlBusy(control, false);
+    if (!pendingOperations) document.body.classList.remove('network-busy');
+  }
+
+  const activeOperations = new Map();
+  window.ChuheAppEvents.on('socketEmitStart', (detail) => {
+    const operation = beginOperation(detail);
+    const operations = activeOperations.get(detail.event) || [];
+    operations.push(operation);
+    activeOperations.set(detail.event, operations);
+  });
+  window.ChuheAppEvents.on('socketEmitFinish', ({ event }) => {
+    const operations = activeOperations.get(event);
+    const operation = operations?.pop();
+    if (operation) finishOperation(operation);
+    if (!operations?.length) activeOperations.delete(event);
+  });
+
+  window.ChuheAppEvents.on('renderPlayers', () => {
     const before = previousPlayerCount;
-    baseRenderPlayers();
     const current = players.filter((player) => player.color === 'red' || player.color === 'black').length;
     if (!localMode && before > 0 && current > before) {
       const newest = players[players.length - 1];
@@ -154,14 +148,12 @@
     }
     previousPlayerCount = current;
     updatePresence();
-  };
+  });
 
-  const baseShowGame = showGame;
-  showGame = function roomUxShowGame(result) {
+  window.ChuheAppEvents.on('showGame', (result) => {
     previousPlayerCount = (result.players || []).filter((player) => player.color === 'red' || player.color === 'black').length;
-    baseShowGame(result);
     updatePresence();
-  };
+  });
 
   if (copyButton) {
     copyButton.onclick = async () => {
@@ -270,15 +262,9 @@
     }
   }
 
-  const lifecycleShowGame = showGame;
-  showGame = function lifecycleShowGameWrapper(result) {
-    lifecycleShowGame(result);
-    saveRoomSession(result);
-  };
+  window.ChuheAppEvents.on('showGame', saveRoomSession);
 
-  const lifecycleRenderPlayers = renderPlayers;
-  renderPlayers = function lifecycleRenderPlayersWrapper() {
-    lifecycleRenderPlayers();
+  window.ChuheAppEvents.on('renderPlayers', () => {
     const nodes = document.querySelectorAll('#players .player');
     nodes.forEach((node, index) => {
       const player = players[index];
@@ -304,16 +290,13 @@
         presence.textContent = `${offline.name} 暫時離線，席位會保留一段時間`;
       }
     }
-  };
+  });
 
-  const lifecycleApplyRemote = applyRemote;
-  applyRemote = function lifecycleApplyRemoteWrapper(data) {
-    const previousColor = myColor;
-    lifecycleApplyRemote(data);
+  window.ChuheAppEvents.on('applyRemote', ({ previousColor }) => {
     if (['red', 'black'].includes(previousColor) && myColor === 'spectator') {
       reclaimSeat(previousColor);
     }
-  };
+  });
 
   window.addEventListener('online', () => {
     if (myColor === 'spectator') reclaimSeat();

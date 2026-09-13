@@ -1,8 +1,10 @@
+import { requestJson } from './shared.js';
+
 const API_WINDOW_MS = 60_000;
 const MAX_API_BODY_BYTES = 128 * 1024;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,80}$/;
 const ROOM_PATTERN = /^[A-Z0-9]{1,6}$/;
-const ACTIONS = new Set(['join', 'move', 'request-undo', 'respond-undo', 'change-color', 'restart', 'custom-setup']);
+const ACTIONS = new Set(['join', 'move', 'request-undo', 'respond-undo', 'restart', 'custom-setup']);
 const buckets = new Map();
 let lastSweep = 0;
 
@@ -63,7 +65,7 @@ function checkRateLimit(request, token, now) {
   return jsonError('請求過於頻繁，請稍後再試', 429, { 'Retry-After': String(retryAfter) });
 }
 
-export async function securityGate(request) {
+export async function securityGate(request, requestContext) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/')) return null;
   if (url.pathname === '/api/health') return checkRateLimit(request, '', Date.now());
@@ -93,7 +95,7 @@ export async function securityGate(request) {
   if (length > MAX_API_BODY_BYTES) return jsonError('請求內容過大', 413);
 
   let body;
-  try { body = await request.clone().json(); } catch { return jsonError('JSON 格式無效', 400); }
+  try { body = await requestJson(request, requestContext); } catch { return jsonError('JSON 格式無效', 400); }
   const roomId = String(body?.roomId || '').toUpperCase();
   if (!ROOM_PATTERN.test(roomId)) return jsonError('房間代碼無效', 400);
   if (url.pathname === '/api/rooms' && !ACTIONS.has(String(body?.action || ''))) return jsonError('未知操作', 400);

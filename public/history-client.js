@@ -30,18 +30,12 @@
     button.focus();
   }
 
-  function sideName(color, game) {
-    return color === 'red' ? (game.redName || '紅方') : (game.blackName || '黑方');
-  }
+  const sideName = (color, game) => window.ChuheText.sideName(color, game);
 
   function resultText(game) {
     if (game.result?.type === 'timeout') {
       if (game.result.resultText) return game.result.resultText;
-      const loser = game.result.loser === 'black' ? 'black' : 'red';
-      const winner = game.result.winner === 'red' || game.result.winner === 'black'
-        ? game.result.winner
-        : (loser === 'red' ? 'black' : 'red');
-      return `${sideName(loser, game)}超時，${sideName(winner, game)}勝`;
+      return window.ChuheText.timeout(game.result, (color) => sideName(color, game))?.resultText || '';
     }
     if (game.winner === 'red') return `${game.redName} 勝`;
     if (game.winner === 'black') return `${game.blackName} 勝`;

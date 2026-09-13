@@ -1,3 +1,5 @@
+import { databaseUnavailable, getRoom } from './shared.js';
+
 function hex(bytes) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -11,7 +13,7 @@ export async function tokenHash(token) {
 
 export async function recordCompletedGame(db, roomId) {
   if (!db || !roomId) return false;
-  const room = await db.prepare('SELECT * FROM rooms WHERE room_id = ?').bind(roomId).first();
+  const room = await getRoom(db, roomId);
   if (!room) return false;
 
   let state;
@@ -73,7 +75,7 @@ function publicHistoryRow(row) {
 }
 
 export async function handleHistory(request, env) {
-  if (!env?.DB) return Response.json({ error: 'DB binding is unavailable' }, { status: 500 });
+  if (!env?.DB) return databaseUnavailable();
   const token = String(request.headers.get('X-Player-Token') || '');
   const hash = await tokenHash(token);
   if (!hash) return Response.json({ error: '玩家憑證無效' }, { status: 401 });

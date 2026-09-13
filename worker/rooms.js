@@ -1,8 +1,8 @@
 import { cloneBoard, hasLegalMove, legalMove } from "./rules.js";
+import { cleanupOldRooms } from "./lifecycle.js";
+import { cleanRoomId, databaseUnavailable, getRoom, json, playerColor, refreshHeartbeat, requestJson, requestToken } from "./shared.js";
 
 const STALE_AFTER_MS = 120_000;
-const HEARTBEAT_WRITE_INTERVAL_MS = 30_000;
-const ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function initialState(variant = "standard") {
   const board = Array.from({ length: 10 }, () => Array(9).fill(null));
@@ -72,22 +72,8 @@ function privateState(state, viewer) {
   return output;
 }
 
-function cleanRoomId(value) {
-  return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
-}
 function cleanName(value) {
   return String(value || "棋友").trim().slice(0, 16) || "棋友";
-}
-function requestToken(request, fallback = "") {
-  return String(request.headers.get("X-Player-Token") || fallback || "").slice(0, 80);
-}
-function json(data, status = 200) {
-  return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
-}
-function playerColor(room, token) {
-  if (token && token === room.red_token) return "red";
-  if (token && token === room.black_token) return "black";
-  return "spectator";
 }
 function publicRoom(room, token) {
   const players = [];
@@ -103,34 +89,9 @@ function publicRoom(room, token) {
     undoRequestedBy: room.undo_requested_by || null,
   };
 }
-async function getRoom(db, roomId) {
-  return db.prepare("SELECT * FROM rooms WHERE room_id = ?").bind(roomId).first();
-}
-async function cleanupExpiredRooms(db, now) {
-  const cutoff = now - ROOM_TTL_MS;
-  return db.prepare(
-    "DELETE FROM rooms WHERE updated_at < ? AND COALESCE(red_seen, 0) < ? AND COALESCE(black_seen, 0) < ?"
-  ).bind(cutoff, cutoff, cutoff).run();
-}
-async function refreshHeartbeat(db, room, token, color, now) {
-  if (color !== "red" && color !== "black") return;
-  const seenKey = color === "red" ? "red_seen" : "black_seen";
-  const lastSeen = Number(room[seenKey] || 0);
-  if (now - lastSeen < HEARTBEAT_WRITE_INTERVAL_MS) return;
-  const cutoff = now - HEARTBEAT_WRITE_INTERVAL_MS;
-  const result = color === "red"
-    ? await db.prepare(
-      "UPDATE rooms SET red_seen = ? WHERE room_id = ? AND red_token = ? AND (red_seen IS NULL OR red_seen < ?)"
-    ).bind(now, room.room_id, token, cutoff).run()
-    : await db.prepare(
-      "UPDATE rooms SET black_seen = ? WHERE room_id = ? AND black_token = ? AND (black_seen IS NULL OR black_seen < ?)"
-    ).bind(now, room.room_id, token, cutoff).run();
-  if (result.meta?.changes) room[seenKey] = now;
-}
-
 export async function handleGet(request, env) {
   try {
-    if (!env?.DB) return json({ error: "DB binding is unavailable" }, 500);
+    if (!env?.DB) return databaseUnavailable();
     const url = new URL(request.url);
     const roomId = cleanRoomId(url.searchParams.get("room"));
     const token = requestToken(request, url.searchParams.get("token"));
@@ -138,8 +99,7 @@ export async function handleGet(request, env) {
     const room = await getRoom(env.DB, roomId);
     if (!room) return json({ error: "找不到房間" }, 404);
     const now = Date.now();
-    const color = playerColor(room, token);
-    await refreshHeartbeat(env.DB, room, token, color, now);
+    await refreshHeartbeat(env.DB, room, token, now);
     return json(publicRoom(room, token));
   } catch (error) {
     console.error(error);
@@ -149,8 +109,8 @@ export async function handleGet(request, env) {
 
 export async function handlePost(request, env) {
   try {
-    if (!env?.DB) return json({ error: "DB binding is unavailable" }, 500);
-    const body = await request.json();
+    if (!env?.DB) return databaseUnavailable();
+    const body = await requestJson(request, env.__requestContext);
     const action = String(body.action || "");
     const roomId = cleanRoomId(body.roomId);
     const token = requestToken(request, body.token);
@@ -158,8 +118,11 @@ export async function handlePost(request, env) {
 
     const db = env.DB;
     const now = Date.now();
-    if (action === "join") await cleanupExpiredRooms(db, now);
-    let room = await getRoom(db, roomId);
+    if (action === "join") await cleanupOldRooms(db, now);
+    let room = env.__requestContext?.room?.roomId === roomId
+      ? env.__requestContext.room.room
+      : await getRoom(db, roomId);
+    let responseRoom = null;
 
     if (action === "join") {
       const preferredColor = body.preferredColor === "black" ? "black" : "red";
@@ -250,25 +213,14 @@ export async function handlePost(request, env) {
         "UPDATE rooms SET previous_state = state, state = ?, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?"
       ).bind(JSON.stringify(nextState), now, roomId, expectedRevision).run();
       if (!result.meta?.changes) return json({ error: "棋局已更新，正在重新同步" }, 409);
-    } else if (action === "change-color") {
-      const target = body.color === "black" ? "black" : "red";
-      if (target !== color) {
-        const targetToken = target === "red" ? room.red_token : room.black_token;
-        const targetSeen = Number(target === "red" ? room.red_seen : room.black_seen) || 0;
-        if (targetToken && now - targetSeen <= STALE_AFTER_MS) {
-          return json({ error: target === "red" ? "紅方席位目前有人" : "黑方席位目前有人" }, 409);
-        }
-        const name = color === "red" ? room.red_name : room.black_name;
-        if (target === "red") {
-          await db.prepare(
-            "UPDATE rooms SET black_token = NULL, black_name = NULL, black_seen = NULL, red_token = ?, red_name = ?, red_seen = ?, revision = revision + 1, updated_at = ? WHERE room_id = ?"
-          ).bind(token, name, now, now, roomId).run();
-        } else {
-          await db.prepare(
-            "UPDATE rooms SET red_token = NULL, red_name = NULL, red_seen = NULL, black_token = ?, black_name = ?, black_seen = ?, revision = revision + 1, updated_at = ? WHERE room_id = ?"
-          ).bind(token, name, now, now, roomId).run();
-        }
-      }
+      responseRoom = {
+        ...room,
+        previous_state: room.state,
+        state: JSON.stringify(nextState),
+        undo_requested_by: null,
+        revision: expectedRevision + 1,
+        updated_at: now,
+      };
     } else if (action === "request-undo") {
       const currentState = JSON.parse(room.state);
       const history = Array.isArray(currentState.history) ? currentState.history : [];
@@ -335,7 +287,7 @@ export async function handlePost(request, env) {
       return json({ error: "未知操作" }, 400);
     }
 
-    room = await getRoom(db, roomId);
+    room = responseRoom || await getRoom(db, roomId);
     return json(publicRoom(room, token));
   } catch (error) {
     console.error(error);

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertCurrentShell } from '../scripts/assertions.js';
 
 const loader = readFileSync(new URL('../public/enhancements-loader.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../public/match-panel.css', import.meta.url), 'utf8');
 const serviceWorker = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-const version = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
 
 test('match panel polish uses one stylesheet', () => {
   assert.match(loader, /match-panel\.css/);
@@ -32,7 +32,7 @@ test('side choice label and segmented control share the same vertical center lin
 });
 
 test('service worker cannot pin an old enhancement loader forever', () => {
-  assert.ok(serviceWorker.includes(`chuhe-shell-v${version}`));
+  assertCurrentShell(serviceWorker);
   assert.match(serviceWorker, /u\.pathname==='\/enhancements-loader\.js'/);
   assert.match(serviceWorker, /cache:'no-store'/);
   assert.doesNotMatch(serviceWorker, /match-panel-align\.css/);

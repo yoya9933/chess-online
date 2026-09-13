@@ -1,17 +1,6 @@
 import { inCheck } from './rules.js';
+import { cleanRoomId, databaseUnavailable, getRoom, opposite, playerColor, requestJson, requestToken } from './shared.js';
 
-function cleanRoomId(value) {
-  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-}
-function requestToken(request) {
-  return String(request.headers.get('X-Player-Token') || '').slice(0, 80);
-}
-function playerColor(room, token) {
-  if (token && token === room.red_token) return 'red';
-  if (token && token === room.black_token) return 'black';
-  return 'spectator';
-}
-function opposite(color) { return color === 'red' ? 'black' : 'red'; }
 
 export function positionKey(state) {
   const board = (state?.board || []).map((row) => row.map((piece) => {
@@ -33,10 +22,6 @@ export function classifyRepetition(entries) {
   return { type: 'repetition', winner: null, loser: null };
 }
 
-async function roomById(db, roomId) {
-  return db.prepare('SELECT * FROM rooms WHERE room_id = ?').bind(roomId).first();
-}
-
 async function setResultWithoutRevision(db, room, state, result) {
   state.result = { finished: true, ...result, at: Date.now() };
   state.drawRequestBy = null;
@@ -48,7 +33,7 @@ async function setResultWithoutRevision(db, room, state, result) {
 export async function afterRoomMutation(request, env, responseData) {
   if (!env?.DB || request.method !== 'POST' || !responseData?.roomId) return false;
   let body;
-  try { body = await request.json(); } catch { return false; }
+  try { body = await requestJson(request, env.__requestContext); } catch { return false; }
   const action = String(body.action || '');
   const roomId = cleanRoomId(responseData.roomId || body.roomId);
   if (!roomId) return false;
@@ -59,8 +44,8 @@ export async function afterRoomMutation(request, env, responseData) {
   }
   if (action !== 'move') return false;
 
-  const room = await roomById(env.DB, roomId);
-  if (!room) return false;
+  const room = { room_id: roomId, state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
+  if (!room.state || !Number.isFinite(room.revision)) return false;
   const state = JSON.parse(room.state);
   const mover = opposite(state.turn);
   const key = positionKey(state);
@@ -91,13 +76,13 @@ export async function afterRoomMutation(request, env, responseData) {
 }
 
 export async function handleAdjudication(request, env) {
-  if (!env?.DB) return Response.json({ error: 'DB binding is unavailable' }, { status: 500 });
+  if (!env?.DB) return databaseUnavailable();
   let body;
-  try { body = await request.json(); } catch { return Response.json({ error: 'JSON 格式無效' }, { status: 400 }); }
+  try { body = await requestJson(request, env.__requestContext); } catch { return Response.json({ error: 'JSON 格式無效' }, { status: 400 }); }
   const roomId = cleanRoomId(body.roomId);
   const token = requestToken(request);
   const action = String(body.action || '');
-  const room = await roomById(env.DB, roomId);
+  const room = await getRoom(env.DB, roomId);
   if (!room) return Response.json({ error: '找不到房間' }, { status: 404 });
   const color = playerColor(room, token);
   if (color === 'spectator') return Response.json({ error: '觀戰者不能裁決棋局' }, { status: 403 });

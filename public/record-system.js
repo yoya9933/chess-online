@@ -1,12 +1,10 @@
 (() => {
-  if (typeof officialState !== 'function' || typeof recordText !== 'function') return;
+  if (typeof officialState !== 'function') return;
 
   function headerValue(value) {
     return String(value ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ');
   }
-  function sideName(color) {
-    return players.find((player) => player.color === color)?.name || (color === 'red' ? '紅方' : '黑方');
-  }
+  const sideName = (color) => window.ChuheText.sideName(color, players);
   function resultCode(game) {
     if (game?.result?.finished && !game.result.winner) return '1/2-1/2';
     if (game?.winner === 'red') return '1-0';
@@ -17,11 +15,7 @@
   function resultDescription(game) {
     if (game?.result?.resultText) return game.result.resultText;
     if (game?.result?.type === 'timeout') {
-      const loser = game.result.loser === 'black' ? 'black' : 'red';
-      const winner = game.result.winner === 'red' || game.result.winner === 'black'
-        ? game.result.winner
-        : (loser === 'red' ? 'black' : 'red');
-      return `${sideName(loser)}超時，${sideName(winner)}勝`;
+      return window.ChuheText.timeout(game.result, (color) => sideName(color))?.resultText || '';
     }
     if (game?.result?.finished && !game.result.winner) return '和棋';
     if (game?.winner === 'red') return `${sideName('red')}勝`;
@@ -149,7 +143,6 @@
     }
   }
 
-  recordText = buildRecordText;
   window.xiangqiRecordText = buildRecordText;
   window.ChuheRecordCodec = { build: buildRecordText, parse: parseRecordText, payload: recordPayload };
   window.ChuheRecordShare = { share: shareRecord, copy: () => copyText(buildRecordText()), filename: recordFilename };
@@ -191,17 +184,16 @@
     slider.addEventListener('input', () => {
       if (!replayActive || !liveState?.history?.length) return;
       const next = Math.max(0, Math.min(Number(slider.value), liveState.history.length - 1));
-      replayIndex = next; state = { ...cloneState(liveState.history[next].position), history: cloneState(liveState.history) }; selected = null; lastMove = null; render();
+      jumpToReplay(next);
     });
   }
 
-  const baseRenderReplay = renderReplay;
-  renderReplay = function enhancedRecordReplay() {
-    baseRenderReplay();
+  function updateReplayProgress() {
     const wrap = document.querySelector('.replay-progress'), input = document.querySelector('#replay-slider'), output = wrap?.querySelector('output');
     const game = officialState(), total = Math.max(0, (game?.history?.length || 1) - 1);
     if (!wrap || !input) return;
     wrap.classList.toggle('hidden', !replayActive); input.max = String(total); input.value = String(Math.min(replayIndex, total));
     if (output) output.textContent = `${Math.min(replayIndex, total)} / ${total}`;
-  };
+  }
+  window.ChuheAppEvents.on('renderReplay', updateReplayProgress);
 })();

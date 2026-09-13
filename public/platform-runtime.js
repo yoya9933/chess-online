@@ -1,9 +1,7 @@
 (() => {
   const platform = window.ChuhePlatform = window.ChuhePlatform || {};
 
-  function colorName(color) {
-    return color === 'red' ? '紅方' : color === 'black' ? '黑方' : '觀戰者';
-  }
+  const colorName = (color) => window.ChuheText.colorName(color);
   function resultLabel(result) {
     const labels = {
       resign: '認輸',
@@ -20,12 +18,7 @@
   function finishedText(result) {
     if (!result?.finished) return '';
     if (result.type === 'timeout') {
-      if (result.resultText) return result.resultText;
-      const loser = result.loser === 'black' ? 'black' : 'red';
-      const winner = result.winner === 'red' || result.winner === 'black'
-        ? result.winner
-        : (loser === 'red' ? 'black' : 'red');
-      return `${colorName(loser)}超時，${colorName(winner)}勝`;
+      return window.ChuheText.timeout(result)?.resultText || '';
     }
     const reason = resultLabel(result);
     return result.winner ? `${colorName(result.winner)}勝出 · ${reason}` : `和棋 · ${reason}`;
@@ -115,16 +108,8 @@
     }
   }
 
-  const baseRender = render;
-  render = function platformRender() {
-    baseRender();
-    renderAdjudication();
-  };
-  const baseClickCell = clickCell;
-  clickCell = function platformClickCell(...args) {
-    if (state?.result?.finished || state?.winner === 'draw') return;
-    return baseClickCell(...args);
-  };
+  window.ChuheAppEvents.on('render', renderAdjudication);
+  window.ChuheAppEvents.on('beforeClick', () => !(state?.result?.finished || state?.winner === 'draw'));
 
   platform.adjudication = { api, render: renderAdjudication, resultLabel, finishedText };
   renderAdjudication();

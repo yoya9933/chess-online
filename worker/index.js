@@ -8,6 +8,7 @@ import { afterRoomMutation, handleAdjudication } from "./adjudication.js";
 import { RoomRealtime, handleRealtime, notifyRoom } from './realtime.js';
 import { beforeRoomMutationClock, afterRoomMutationClock, handleClock } from './clock.js';
 import { handleWatch } from './spectator.js';
+import { methodNotAllowed } from './shared.js';
 
 export { RoomRealtime };
 
@@ -29,7 +30,7 @@ async function roomResponse(request, env, handler) {
     try{
       let data=await decorated.clone().json();
       const adjudicationChanged=await afterRoomMutation(requestCopy.clone(),env,data);
-      const clockChanged=await afterRoomMutationClock(requestCopy.clone(),env,data,clockContext);
+      const clockChanged=adjudicationChanged?false:await afterRoomMutationClock(requestCopy.clone(),env,data,clockContext);
       if((adjudicationChanged||clockChanged)&&data?.roomId){decorated=await freshRoomResponse(requestCopy,env,data.roomId);data=await decorated.clone().json();}
       if(data?.roomId&&(data?.state?.winner||data?.state?.result?.finished))await recordCompletedGame(env.DB,data.roomId);
       if(data?.roomId)await notifyRoom(env,data.roomId,data.revision,'room-mutation');
@@ -41,15 +42,15 @@ async function adjudicationResponse(request,env){const response=await handleAdju
 async function clockResponse(request,env){const response=await handleClock(request,env);if(response.ok){try{const data=await response.clone().json();if(data?.result?.finished&&data?.roomId)await recordCompletedGame(env.DB,data.roomId);if(request.method==='POST'||data?.result?.finished)await notifyRoom(env,data.roomId,data.revision,data?.result?.finished?'timeout':'clock-config');}catch{}}return response;}
 function withStaticCachePolicy(request,response){if(!response?.ok||request.method!=='GET')return response;const url=new URL(request.url);if(url.pathname.startsWith('/api/'))return response;const headers=new Headers(response.headers),path=url.pathname;if(path==='/version.json')headers.set('Cache-Control','no-store');else if(path==='/'||path==='/index.html'||path==='/sw.js'||path==='/manifest.webmanifest')headers.set('Cache-Control','public, max-age=0, must-revalidate');else if(/\.(?:js|css|svg|png|ico|webp|woff2?)$/i.test(path))headers.set('Cache-Control','public, max-age=3600, stale-while-revalidate=86400');return new Response(response.body,{status:response.status,statusText:response.statusText,headers});}
 async function route(request,env){
-  const blocked=await securityGate(request);if(blocked)return blocked;const url=new URL(request.url);
+  const blocked=await securityGate(request,env.__requestContext);if(blocked)return blocked;const url=new URL(request.url);
   if(url.pathname==='/api/health')return healthResponse(request,env);
-  if(url.pathname==='/api/realtime')return request.method==='GET'?handleRealtime(request,env):Response.json({error:'不支援的請求方式'},{status:405});
-  if(url.pathname==='/api/watch')return request.method==='GET'?handleWatch(request,env):Response.json({error:'不支援的請求方式'},{status:405});
-  if(url.pathname==='/api/history')return request.method==='GET'?handleHistory(request,env):Response.json({error:'不支援的請求方式'},{status:405});
-  if(url.pathname==='/api/adjudication')return request.method==='POST'?adjudicationResponse(request,env):Response.json({error:'不支援的請求方式'},{status:405});
-  if(url.pathname==='/api/clock')return ['GET','POST'].includes(request.method)?clockResponse(request,env):Response.json({error:'不支援的請求方式'},{status:405});
-  if(url.pathname==='/api/rooms'){if(request.method==='GET')return roomResponse(request,env,handleGet);if(request.method==='POST')return roomResponse(request,env,handlePost);return Response.json({error:'不支援的請求方式'},{status:405});}
-  if(url.pathname==='/api/change-side')return request.method==='POST'?roomResponse(request,env,handleChangeSide):Response.json({error:'不支援的請求方式'},{status:405});
+  if(url.pathname==='/api/realtime')return request.method==='GET'?handleRealtime(request,env):methodNotAllowed();
+  if(url.pathname==='/api/watch')return request.method==='GET'?handleWatch(request,env):methodNotAllowed();
+  if(url.pathname==='/api/history')return request.method==='GET'?handleHistory(request,env):methodNotAllowed();
+  if(url.pathname==='/api/adjudication')return request.method==='POST'?adjudicationResponse(request,env):methodNotAllowed();
+  if(url.pathname==='/api/clock')return ['GET','POST'].includes(request.method)?clockResponse(request,env):methodNotAllowed();
+  if(url.pathname==='/api/rooms'){if(request.method==='GET')return roomResponse(request,env,handleGet);if(request.method==='POST')return roomResponse(request,env,handlePost);return methodNotAllowed();}
+  if(url.pathname==='/api/change-side')return request.method==='POST'?roomResponse(request,env,handleChangeSide):methodNotAllowed();
   return env.ASSETS.fetch(request);
 }
-export default{async fetch(request,env){const context=requestContext(request);let response;try{response=await route(request,env)}catch(error){logError(context,error);response=Response.json({error:'服務暫時無法處理此請求',requestId:context.id},{status:500,headers:{'Cache-Control':'no-store'}})}response=withStaticCachePolicy(request,response);response=secureResponse(response);response=attachRequestId(response,context.id);logRequest(context,response);return response},async scheduled(_controller,env,ctx){ctx.waitUntil(cleanupOldRooms(env.DB));}};
+export default{async fetch(request,env){const context=requestContext(request);const scopedEnv=Object.create(env);scopedEnv.__requestContext={};let response;try{response=await route(request,scopedEnv)}catch(error){logError(context,error);response=Response.json({error:'服務暫時無法處理此請求',requestId:context.id},{status:500,headers:{'Cache-Control':'no-store'}})}response=withStaticCachePolicy(request,response);response=secureResponse(response);response=attachRequestId(response,context.id);logRequest(context,response);return response},async scheduled(_controller,env,ctx){ctx.waitUntil(cleanupOldRooms(env.DB));}};

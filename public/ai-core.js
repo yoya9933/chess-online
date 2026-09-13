@@ -580,6 +580,7 @@
     chooseMove,
     evaluate,
     legalMoves: moves,
+    isInCheck: inCheck,
     applyMove: apply,
     getLastSearchStats: () => lastSearchStats ? { ...lastSearchStats } : null,
     profiles: PROFILES

@@ -19,11 +19,18 @@
     if(!badge){badge=document.createElement('div');badge.id='spectator-count';badge.className='platform-badge spectator-count';playersEl.parentNode.insertBefore(badge,playersEl.nextSibling)}
     badge.textContent=`觀戰 ${Number(count||0)} 人`;
   }
-  const basePollRoom=pollRoom;
-  pollRoom=async function spectatorAwarePoll(){
-    if(!platform.spectating)return basePollRoom();if(!roomId)return;
-    try{const data=await fetchWatch(roomId);applyRemote(data);renderSpectators(data.spectators)}catch{}
-  };
+  window.ChuheAppEvents.on('beforePoll', async () => {
+    if(!platform.spectating)return true;
+    if(!roomId)return false;
+    try{
+      const data=await fetchWatch(roomId);
+      applyRemote(data);
+      renderSpectators(data.spectators);
+      window.ChuheAppEvents.emit('pollSuccess', data);
+    }catch(error){window.ChuheAppEvents.emit('pollError', error)}
+    finally{window.ChuheAppEvents.emit('pollFinished')}
+    return false;
+  });
 
   const form=document.querySelector('#join-form');
   if(form){

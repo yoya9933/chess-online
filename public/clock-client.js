@@ -177,8 +177,7 @@
     }
   }
 
-  const baseRender = render;
-  render = function clockRender() { baseRender(); paintClock(); };
+  window.ChuheAppEvents.on('render', paintClock);
   setInterval(paintClock, 100);
   setInterval(() => {
     if (roomId && !localMode && state?.clock?.started && !state?.result?.finished) {

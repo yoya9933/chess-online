@@ -1,25 +1,77 @@
-const hostedWithoutRealtime = false;
 const socketHandlers = {};
+const appHooks = new Map();
+window.ChuheText = {
+  colorName(color, unknown = '觀戰者') {
+    return color === 'red' ? '紅方' : color === 'black' ? '黑方' : unknown;
+  },
+  sideName(color, source = players) {
+    const list = Array.isArray(source) ? source : source?.players;
+    const fromPlayers = list?.find((player) => player.color === color)?.name;
+    const fromHistory = source?.[color === 'red' ? 'redName' : 'blackName'];
+    return fromPlayers || fromHistory || this.colorName(color, color === 'red' ? '紅方' : '黑方');
+  },
+  timeout(result, nameForColor = (color) => this.colorName(color)) {
+    if (result?.type !== 'timeout') return null;
+    const loser = result.loser === 'black' ? 'black' : 'red';
+    const winner = result.winner === 'red' || result.winner === 'black'
+      ? result.winner
+      : (loser === 'red' ? 'black' : 'red');
+    return {
+      loser,
+      winner,
+      resultText: result.resultText || `${nameForColor(loser)}超時，${nameForColor(winner)}勝`,
+      loserText: `${nameForColor(loser)}超時`,
+      winnerText: `${nameForColor(winner)}勝`,
+    };
+  },
+};
+window.ChuheAppEvents = {
+  on(name, callback) {
+    const callbacks = appHooks.get(name) || new Set();
+    callbacks.add(callback);
+    appHooks.set(name, callbacks);
+    return () => callbacks.delete(callback);
+  },
+  emit(name, detail) {
+    let allowed = true;
+    for (const callback of appHooks.get(name) || []) if (callback(detail) === false) allowed = false;
+    return allowed;
+  },
+  async allow(name, detail) {
+    for (const callback of appHooks.get(name) || []) if (await callback(detail) === false) return false;
+    return true;
+  },
+};
 let playerToken = localStorage.getItem("xiangqi-player-token");
-if (!playerToken) {
+if (!/^[A-Za-z0-9_-]{32,80}$/.test(playerToken || "")) {
   playerToken = crypto.randomUUID();
   localStorage.setItem("xiangqi-player-token", playerToken);
 }
 let pollTimer = null, stateRevision = 0, lastPlayers = "";
 
 async function roomRequest(method, payload) {
-  const response = await fetch("/api/rooms", {
+  const safePayload = { ...(payload || {}) };
+  delete safePayload.token;
+  const response = await fetch(method === "GET" ? `/api/rooms?room=${encodeURIComponent(safePayload.roomId || roomId)}` : "/api/rooms", {
     method,
-    headers: { "Content-Type": "application/json" },
-    body: method === "POST" ? JSON.stringify(payload) : undefined,
+    headers: { "Content-Type": "application/json", "X-Player-Token": playerToken },
+    body: method === "POST" ? JSON.stringify(safePayload) : undefined,
     cache: "no-store"
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "連線失敗");
+  let data;
+  try { data = await response.json(); } catch { data = { error: "伺服器回應格式異常" }; }
+  if (!response.ok) {
+    const error = new Error(data.error || "連線失敗");
+    error.requestId = data.requestId || response.headers.get("X-Request-ID") || "";
+    window.reportAppError?.(error);
+    throw error;
+  }
+  window.ChuheAppEvents.emit('roomRequestSuccess', { method, payload: safePayload, data });
   return data;
 }
 
 function applyRemote(data) {
+  const previousColor = myColor;
   if(data.color&&data.color!==myColor){myColor=data.color;selected=null}
   const playersKey = JSON.stringify(data.players || []);
   if (playersKey !== lastPlayers) {
@@ -30,19 +82,26 @@ function applyRemote(data) {
     stateRevision = data.revision;
     socketHandlers.moved?.(data);
   }
+  window.ChuheAppEvents.emit('applyRemote', { data, previousColor });
 }
 
 async function pollRoom() {
   if (!roomId) return;
+  if (!await window.ChuheAppEvents.allow('beforePoll', { roomId })) return;
   try {
-    const response = await fetch(`/api/rooms?room=${encodeURIComponent(roomId)}&token=${encodeURIComponent(playerToken)}`, { cache: "no-store" });
+    const response = await fetch(`/api/rooms?room=${encodeURIComponent(roomId)}`, {
+      headers: { "X-Player-Token": playerToken },
+      cache: "no-store",
+    });
     const data = await response.json();
-    if (response.ok) {
-      $("#connection").classList.add("online");
-      $("#connection").innerHTML = "<i></i> 已連線";
-      applyRemote(data);
-    }
-  } catch {}
+    if (!response.ok) throw new Error(data.error || "同步失敗");
+    applyRemote(data);
+    window.ChuheAppEvents.emit('pollSuccess', data);
+  } catch (error) {
+    window.ChuheAppEvents.emit('pollError', error);
+  } finally {
+    window.ChuheAppEvents.emit('pollFinished');
+  }
 }
 
 const socket = {
@@ -51,6 +110,7 @@ const socket = {
     if (event === "connect") setTimeout(callback, 0);
   },
   async emit(event, payload, callback) {
+    window.ChuheAppEvents.emit('socketEmitStart', { event, payload });
     try {
       if (event === "join-room") {
         const data = await roomRequest("POST", {
@@ -77,9 +137,6 @@ const socket = {
         const data = await roomRequest("POST", { action: "respond-undo", roomId, token: playerToken, accept: payload.accept });
         stateRevision = data.revision;
         socketHandlers.moved?.(data);
-      } else if (event === "change-color") {
-        const data = await roomRequest("POST", { action: "change-color", roomId, token: playerToken, color: payload.color });
-        applyRemote(data);renderPlayers();renderSideChoice();toast(`已切換為${data.color==="red"?"紅方":"黑方"}`);
       } else if (event === "restart") {
         const data = await roomRequest("POST", {
           action: "restart", roomId, token: playerToken
@@ -100,6 +157,8 @@ const socket = {
       if (event === "move") stateRevision = -1;
       await pollRoom();
       if (callback) callback({ error: error.message });
+    } finally {
+      window.ChuheAppEvents.emit('socketEmitFinish', { event, payload });
     }
   }
 };
@@ -131,6 +190,7 @@ function tone(ctx,frequency,start,duration,volume,type="triangle"){
   oscillator.connect(gain).connect(ctx.destination);oscillator.start(start);oscillator.stop(start+duration);
 }
 function playMoveSound(capture=false){
+  if(window.ChuheSfx?.playMoveSound){window.ChuheSfx.playMoveSound(capture);return}
   const ctx=ensureAudio();if(!ctx)return;const now=ctx.currentTime;
   if(capture){tone(ctx,210,now,.13,.13);tone(ctx,125,now+.065,.18,.11,"sine")}
   else{tone(ctx,360,now,.09,.1);tone(ctx,260,now+.025,.08,.055,"sine")}
@@ -146,6 +206,7 @@ function showMoveEffects(capture,winner,to,check=false){
   }else if(check){
     setTimeout(()=>{if(state.winner||!inCheck(state.turn,state.board))return;const effect=document.createElement("div");effect.className="check-fx";effect.innerHTML="<span>將軍</span>";boardEl.appendChild(effect);setTimeout(()=>effect.remove(),950)},capture?180:0);
   }
+  window.ChuheAppEvents.emit('moveEffects', { capture, winner, to, check });
 }
 function updateSoundToggle(){
   const button=$("#sound-toggle");if(!button)return;
@@ -166,34 +227,6 @@ function initialState(variant="standard"){
   [0,2,4,6,8].forEach(x=>{b[3][x]={t:"P",c:"black"};b[6][x]={t:"P",c:"red"}});
   if(variant==="jieqi")for(const color of ["red","black"]){const spots=[],types=[];for(let y=0;y<10;y++)for(let x=0;x<9;x++){const p=b[y][x];if(p?.c===color&&p.t!=="K"){spots.push({y,x,o:p.t});types.push(p.t)}}for(let i=types.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[types[i],types[j]]=[types[j],types[i]]}spots.forEach((s,i)=>b[s.y][s.x]={t:types[i],c:color,h:true,o:s.o})}
   return {board:b,turn:"red",winner:null,history:[],variant,captures:{red:[],black:[]}};
-}
-function inside(y,x){return y>=0&&y<10&&x>=0&&x<9}
-function pathCount(f,t,b){
-  let n=0;
-  if(f.y===t.y) {
-    for(let x=Math.min(f.x,t.x)+1;x<Math.max(f.x,t.x);x++) if(b[f.y][x])n++;
-  } else {
-    for(let y=Math.min(f.y,t.y)+1;y<Math.max(f.y,t.y);y++) if(b[y][f.x])n++;
-  }
-  return n;
-}
-function pseudoLegal(f,t,b){
-  const p=b[f.y][f.x], dest=b[t.y][t.x]; if(!p||!inside(t.y,t.x)||(dest&&dest.c===p.c))return false;
-  const dx=t.x-f.x,dy=t.y-f.y,ax=Math.abs(dx),ay=Math.abs(dy), red=p.c==="red",type=p.h?p.o:p.t,freeJieqi=state.variant==="jieqi"&&!p.h;
-  if(type==="R") return (dx===0||dy===0)&&pathCount(f,t,b)===0;
-  if(type==="C") return (dx===0||dy===0)&&pathCount(f,t,b)===(dest?1:0);
-  if(type==="H") return ((ax===2&&ay===1&&!b[f.y][f.x+dx/2])||(ax===1&&ay===2&&!b[f.y+dy/2][f.x]));
-  if(type==="E") return ax===2&&ay===2&&!b[f.y+dy/2][f.x+dx/2]&&(freeJieqi||(red?t.y>=5:t.y<=4));
-  if(type==="A") return ax===1&&ay===1&&(freeJieqi||(t.x>=3&&t.x<=5&&(red?t.y>=7:t.y<=2)));
-  if(type==="K"){
-    if(dest?.t==="K"&&dx===0&&pathCount(f,t,b)===0)return true;
-    return ax+ay===1&&t.x>=3&&t.x<=5&&(red?t.y>=7:t.y<=2);
-  }
-  if(type==="P"){
-    const forward=red?-1:1;
-    return (dy===forward&&dx===0)||((red?f.y<=4:f.y>=5)&&dy===0&&ax===1);
-  }
-  return false;
 }
 function cloneBoard(b){return b.map(r=>r.map(p=>p?{...p}:null))}
 function cloneState(value){return JSON.parse(JSON.stringify(value))}
@@ -221,28 +254,10 @@ function recordMove(from,to,moving,captured,beforePosition){
   if(!Array.isArray(state.history)||!state.history.length)state.history=[{label:"開局",position:beforePosition}];
   state.history.push({label:chineseNotation(from,to,moving,beforePosition.board),position:positionSnapshot(state)});
 }
-function inCheck(color,b){
-  let king;
-  for(let y=0;y<10;y++)for(let x=0;x<9;x++)if(b[y][x]?.t==="K"&&b[y][x].c===color)king={y,x};
-  if(!king)return true;
-  for(let y=0;y<10;y++)for(let x=0;x<9;x++)if(b[y][x]&&b[y][x].c!==color&&pseudoLegal({y,x},king,b))return true;
-  return false;
-}
-function legal(f,t){
-  if(!pseudoLegal(f,t,state.board))return false;
-  const b=cloneBoard(state.board);b[t.y][t.x]=b[f.y][f.x];b[f.y][f.x]=null;if(b[t.y][t.x]?.h)b[t.y][t.x].h=false;
-  return !inCheck(state.turn,b);
-}
-function movesFrom(f){
-  const out=[];for(let y=0;y<10;y++)for(let x=0;x<9;x++)if(legal(f,{y,x}))out.push({y,x});return out;
-}
-function hasAnyLegalMove(color){
-  for(let y=0;y<10;y++)for(let x=0;x<9;x++){
-    if(state.board[y][x]?.c!==color)continue;
-    for(let ty=0;ty<10;ty++)for(let tx=0;tx<9;tx++)if(legal({y,x},{y:ty,x:tx}))return true;
-  }
-  return false;
-}
+function inCheck(color,b){return window.ChuheAI.isInCheck(color,b,state.variant||"standard")}
+function legal(f,t){return window.ChuheAI.legalMoves(state.board,state.board[f.y]?.[f.x]?.c||state.turn,state.variant||"standard").some(move=>move.from.x===f.x&&move.from.y===f.y&&move.to.x===t.x&&move.to.y===t.y)}
+function movesFrom(f){return window.ChuheAI.legalMoves(state.board,state.board[f.y]?.[f.x]?.c||state.turn,state.variant||"standard").filter(move=>move.from.x===f.x&&move.from.y===f.y).map(move=>move.to)}
+function hasAnyLegalMove(color){return window.ChuheAI.legalMoves(state.board,color,state.variant||"standard").length>0}
 function detectMove(previous,next){
   if(!previous?.board||!next?.board)return null;
   const from=[],to=[];
@@ -283,16 +298,31 @@ function render(){
   const colorName=state.turn==="red"?"紅方":"黑方";
   $("#status").textContent=setupActive?"自訂棋局 · 選擇棋子後點擊棋盤放置":replayActive?`棋譜回放 · 第 ${replayIndex}/${Math.max(0,(liveState?.history?.length||1)-1)} 手`:sandboxActive?`沙盤推演 · ${colorName}試走`:state.winner?`${state.winner==="red"?"紅方":"黑方"}勝出`:(aiThinking?"電腦思考中…":!localMode&&players.length<2?"等待棋友加入…":inCheck(state.turn,state.board)?`${colorName}被將軍`:`${colorName}行棋`);
   renderReplay();
-  renderCaptured();
+  window.ChuheAppEvents.emit('renderCaptured');
+  window.ChuheAppEvents.emit('render');
 }
-function renderCaptured(){
-  const panel=$("#captured-panel"),list=$("#captured-list"),visible=state.variant==="jieqi"&&(myColor==="red"||myColor==="black");
-  panel.classList.toggle("hidden",!visible);if(!visible)return;
-  const group=(side,label)=>{const items=state.captures?.[side]||[],chips=items.map(item=>{const concealed=side!==myColor&&item.hidden!==false,kind=concealed?"?":names[item.c]?.[item.t]||"暗",hint=concealed?"暗子已封存，真身僅對方可見":`${kind}（明子）`;return `<span class="captured-chip ${item.c}${concealed?" covered-capture":""}" title="${hint}" aria-label="${hint}">${kind}</span>`}).join("");return `<div class="captured-group"><b>${label}</b><div class="captured-row">${chips||"<em>尚無吃子</em>"}</div></div>`};
-  const opponent=myColor==="red"?"black":"red";
-  list.innerHTML=group(myColor,"我方吃子")+group(opponent,"對方吃子");
+function applyMove(from,to,{record=!sandboxActive,saveSandbox=sandboxActive}={}){
+  const moving=state.board[from.y][from.x],captured=state.board[to.y][to.x];
+  if(!moving)return null;
+  const beforePosition=positionSnapshot(state),mover=state.turn,wasHidden=Boolean(moving.h);
+  const notationMoving={...moving,t:wasHidden?moving.o:moving.t};
+  state.board[to.y][to.x]=moving;state.board[from.y][from.x]=null;
+  if(state.board[to.y][to.x]?.h)state.board[to.y][to.x].h=false;
+  lastMove={from:{...from},to:{...to},capture:Boolean(captured),reveal:wasHidden};
+  if(captured){state.captures=state.captures||{red:[],black:[]};state.captures[mover].push({t:captured.t,c:captured.c,hidden:Boolean(captured.h)})}
+  if(captured?.t==="K")state.winner=mover;
+  state.turn=mover==="red"?"black":"red";
+  if(!state.winner&&!hasAnyLegalMove(state.turn))state.winner=mover;
+  state.lastAction={from:{...from},to:{...to},capture:Boolean(captured),reveal:wasHidden};
+  if(record)recordMove(from,to,notationMoving,captured,beforePosition);
+  selected=null;playMoveSound(Boolean(captured));
+  const givesCheck=!state.winner&&inCheck(state.turn,state.board);
+  if(saveSandbox){sandboxHistory=sandboxHistory.slice(0,sandboxIndex+1);sandboxHistory.push(cloneState(state));sandboxIndex++;renderSandbox()}
+  render();showMoveEffects(Boolean(captured),state.winner,to,givesCheck);
+  return {captured,givesCheck};
 }
 function clickCell(y,x,isTarget){
+  if (window.ChuheAppEvents.emit('beforeClick', { y, x, isTarget }) === false) return;
   if(setupActive){
     const choice=$("#setup-piece").value;
     if(choice==="erase")state.board[y][x]=null;
@@ -304,22 +334,10 @@ function clickCell(y,x,isTarget){
   if(aiThinking||state.winner||activeColor!==state.turn||(!sandboxActive&&!localMode&&players.filter(p=>p.color!=="spectator").length<2))return;
   const p=state.board[y][x];
   if(selected&&isTarget){
-    const from={...selected}, captured=state.board[y][x];
-    const moving=state.board[from.y][from.x],beforePosition=positionSnapshot(state),wasHidden=Boolean(moving.h),notationMoving={...moving,t:wasHidden?moving.o:moving.t};
-    lastMove={from,to:{y,x},capture:Boolean(captured),reveal:wasHidden};
-    state.board[y][x]=state.board[from.y][from.x];state.board[from.y][from.x]=null;
-    if(state.board[y][x]?.h)state.board[y][x].h=false;
-    if(captured){state.captures=state.captures||{red:[],black:[]};state.captures[activeColor].push({t:captured.t,c:captured.c,hidden:Boolean(captured.h)})}
-    if(captured?.t==="K")state.winner=activeColor;
-    state.turn=activeColor==="red"?"black":"red";
-    if(!state.winner&&!hasAnyLegalMove(state.turn))state.winner=activeColor;
-    state.lastAction={from,to:{y,x},capture:Boolean(captured),reveal:wasHidden};
-    if(!sandboxActive)recordMove(from,{y,x},notationMoving,captured,beforePosition);
-    selected=null;playMoveSound(Boolean(captured));
-    const givesCheck=!state.winner&&inCheck(state.turn,state.board);
-    if(sandboxActive){sandboxHistory=sandboxHistory.slice(0,sandboxIndex+1);sandboxHistory.push(cloneState(state));sandboxIndex++;renderSandbox();render();showMoveEffects(Boolean(captured),state.winner,{y,x},givesCheck);return}
-    render();showMoveEffects(Boolean(captured),state.winner,{y,x},givesCheck);
-    if(localMode){scheduleAiMove(givesCheck?1050:captured?720:380);return}
+    const from={...selected},to={y,x};
+    const result=applyMove(from,to);
+    if(sandboxActive)return;
+    if(localMode){scheduleAiMove(result?.givesCheck?1050:result?.captured?720:380);return}
     socket.emit("move",{from,to:{y,x},state});return;
   }
   selected=p?.c===activeColor?{y,x}:null;render();
@@ -331,11 +349,13 @@ function showGame(result){
   $("#room-label").textContent=`房間代碼 · ${roomId}`;
   $("#game-title").textContent=state.variant==="jieqi"?"揭棋對局":"好友對局";
   history.replaceState(null,"",`?room=${roomId}`);renderPlayers();render();renderUndo();
+  window.ChuheAppEvents.emit('showGame', result);
 }
 function startLocal(color,name,variant="standard"){
   localMode=true;myColor=color;roomId="單機";state=initialState(variant);players=[{name,color},{name:"電腦棋手",color:color==="red"?"black":"red"}];undoRequestedBy=null;lastMove=null;
   $("#lobby").classList.add("hidden");$("#game").classList.remove("hidden");$("#room-label").textContent="單機人機對局";$("#game-title").textContent=variant==="jieqi"?"揭棋對局":"人機對局";$("#copy-link").classList.add("hidden");$("#connection").classList.add("online");$("#connection").innerHTML="<i></i> 單機模式";history.replaceState(null,"",location.pathname);renderPlayers();renderUndo();renderSandbox();
   scheduleAiMove();
+  window.ChuheAppEvents.emit('startLocal', { color, name, variant });
 }
 function scheduleAiMove(effectDelay=0){
   if(!localMode||sandboxActive||replayActive||setupActive||state.winner||state.turn===myColor)return;
@@ -345,38 +365,42 @@ function scheduleAiMove(effectDelay=0){
   },effectDelay);
 }
 function makeAiMove(){
-  if(!localMode||sandboxActive||replayActive||setupActive||state.winner||state.turn===myColor){aiThinking=false;render();return}
-  const values={K:10000,R:90,C:50,H:45,E:25,A:25,P:15},choices=[];
-  for(let y=0;y<10;y++)for(let x=0;x<9;x++)if(state.board[y][x]?.c===state.turn){
-    for(let ty=0;ty<10;ty++)for(let tx=0;tx<9;tx++)if(legal({y,x},{y:ty,x:tx})){
-      const target=state.board[ty][tx];choices.push({from:{y,x},to:{y:ty,x:tx},score:(target?values[target.t]:0)+Math.random()*8});
-    }
-  }
-  choices.sort((a,b)=>b.score-a.score);const choice=choices[0];
-  if(!choice){state.winner=myColor;aiThinking=false;render();return}
-  const {from,to}=choice,moving=state.board[from.y][from.x],captured=state.board[to.y][to.x],beforePosition=positionSnapshot(state),aiColor=state.turn,wasHidden=Boolean(moving.h),notationMoving={...moving,t:moving.h?moving.o:moving.t};
-  state.board[to.y][to.x]=moving;state.board[from.y][from.x]=null;if(state.board[to.y][to.x]?.h)state.board[to.y][to.x].h=false;lastMove={from,to,capture:Boolean(captured),reveal:wasHidden};
-  if(captured){state.captures=state.captures||{red:[],black:[]};state.captures[aiColor].push({t:captured.t,c:captured.c,hidden:Boolean(captured.h)})}
-  if(captured?.t==="K")state.winner=aiColor;state.turn=aiColor==="red"?"black":"red";
-  if(!state.winner&&!hasAnyLegalMove(state.turn))state.winner=aiColor;
-  state.lastAction={from,to,capture:Boolean(captured),reveal:wasHidden};recordMove(from,to,notationMoving,captured,beforePosition);aiThinking=false;playMoveSound(Boolean(captured));const givesCheck=!state.winner&&inCheck(state.turn,state.board);render();showMoveEffects(Boolean(captured),state.winner,to,givesCheck);
+  if (window.ChuheAIClient?.makeMove) return window.ChuheAIClient.makeMove();
+  aiThinking=false;
+  scheduleAiMove(250);
 }
 function renderPlayers(){
   $("#players").innerHTML=players.map(p=>`<div class="player"><span>${escapeHtml(p.name)}</span><b class="${p.color}">${p.color==="red"?"紅方":p.color==="black"?"黑方":"觀戰"}</b></div>`).join("");
   render();renderSideChoice();
+  window.ChuheAppEvents.emit('renderPlayers');
 }
+function hasStarted(){return Boolean(state?.lastAction)||(Array.isArray(state?.history)&&state.history.length>1)}
+function canChangeSide(){return (myColor==="red"||myColor==="black")&&!hasStarted()&&!sandboxActive&&!replayActive}
 function renderSideChoice(){
-  const red=$("#choose-red"),black=$("#choose-black");
+  const red=$("#choose-red"),black=$("#choose-black"),wrapper=$(".in-game-color");
+  if(!red||!black)return;
+  const unlocked=canChangeSide();
   red.classList.toggle("active",myColor==="red");black.classList.toggle("active",myColor==="black");
   red.setAttribute("aria-pressed",String(myColor==="red"));black.setAttribute("aria-pressed",String(myColor==="black"));
-  const redOccupied=players.some(p=>p.color==="red"),blackOccupied=players.some(p=>p.color==="black");
-  red.disabled=myColor==="red"||(!localMode&&redOccupied);black.disabled=myColor==="black"||(!localMode&&blackOccupied);
+  red.disabled=myColor==="red"||!unlocked;black.disabled=myColor==="black"||!unlocked;
+  wrapper?.classList.toggle("side-choice-locked",!unlocked);
+  const reason=hasStarted()?"第一手落下後不可換邊；重新開局後會再次開放":"開局前可切換陣營";
+  red.title=reason;black.title=reason;
 }
-function changeSide(color){
+async function changeSide(color){
   if(color===myColor)return;
-  if(!localMode){socket.emit("change-color",{color});return}
-  const playerName=players.find(p=>p.color===myColor&&p.name!=="電腦棋手")?.name||"玩家";
-  myColor=color;players=[{name:playerName,color},{name:"電腦棋手",color:color==="red"?"black":"red"}];selected=null;renderPlayers();renderSideChoice();scheduleAiMove();
+  if(!canChangeSide()){toast("第一手落下後不可換邊；請先重新開局");renderSideChoice();return}
+  if(localMode){
+    const playerName=players.find(player=>player.name!=="電腦棋手")?.name||"玩家";
+    aiThinking=false;myColor=color;
+    players=[{name:playerName,color},{name:"電腦棋手",color:color==="red"?"black":"red"}];
+    selected=null;renderPlayers();toast(`已切換為${color==="red"?"紅方":"黑方"}`);scheduleAiMove();return;
+  }
+  try{
+    const response=await fetch("/api/change-side",{method:"POST",headers:{"Content-Type":"application/json","X-Player-Token":playerToken},body:JSON.stringify({roomId,color}),cache:"no-store"});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"換邊失敗");
+    myColor=data.color;players=data.players||players;stateRevision=Number.isFinite(data.revision)?data.revision:stateRevision;lastPlayers=JSON.stringify(players);selected=null;renderPlayers();toast(data.swapped?"雙方已交換陣營":`已切換為${myColor==="red"?"紅方":"黑方"}`);
+  }catch(error){toast(error.message||"換邊失敗");await pollRoom()}
 }
 function renderUndo(){
   const panel=$("#undo-panel"),response=$("#undo-response"),request=$("#undo-request");
@@ -397,6 +421,7 @@ function renderSandbox(){
   $("#sandbox-prev").disabled=!sandboxActive||sandboxIndex===0;
   $("#sandbox-next").disabled=!sandboxActive||sandboxIndex>=sandboxHistory.length-1;
   $("#restart").disabled=sandboxActive||replayActive||setupActive;
+  window.ChuheAppEvents.emit('renderSandbox');
 }
 function enterSetup(){setupBase=cloneState(state);setupActive=true;aiThinking=false;selected=null;lastMove=null;state=cloneState(state);state.winner=null;state.lastAction=null;renderSandbox();render();renderUndo()}
 function clearSetup(){state.board=Array.from({length:10},()=>Array(9).fill(null));state.lastAction=null;render()}
@@ -409,15 +434,13 @@ function saveSetup(){
   if(localMode)scheduleAiMove();else socket.emit("custom-setup",{state});
 }
 function enterSandbox(){
-  if(!replayActive)liveState=cloneState(state);
-  replayActive=false;state=cloneState(state);sandboxHistory=[cloneState(state)];sandboxIndex=0;sandboxActive=true;selected=null;renderSandbox();render();renderUndo();
+  return window.ChuheSandbox.enter();
 }
 function stepSandbox(delta){
-  const next=sandboxIndex+delta;if(next<0||next>=sandboxHistory.length)return;
-  sandboxIndex=next;state=cloneState(sandboxHistory[sandboxIndex]);selected=null;lastMove=null;renderSandbox();render();
+  return window.ChuheSandbox.step(delta);
 }
 function exitSandbox(){
-  sandboxActive=false;state=cloneState(liveState||state);liveState=null;sandboxHistory=[];sandboxIndex=0;selected=null;lastMove=null;renderSandbox();render();renderUndo();scheduleAiMove();
+  return window.ChuheSandbox.exit();
 }
 function officialState(){return (sandboxActive||replayActive)?liveState:state}
 function renderReplay(){
@@ -429,19 +452,21 @@ function renderReplay(){
   ["#replay-prev","#replay-next","#replay-sandbox","#replay-exit"].forEach(id=>$(id).classList.toggle("hidden",!replayActive));
   $("#replay-prev").disabled=!replayActive||replayIndex===0;
   $("#replay-next").disabled=!replayActive||replayIndex>=history.length-1;
+  window.ChuheAppEvents.emit('renderReplay');
 }
 function startReplay(){
   liveState=cloneState(state);replayActive=true;replayIndex=0;selected=null;state={...cloneState(liveState.history[0].position),history:cloneState(liveState.history)};render();renderUndo();renderSandbox();
 }
 function stepReplay(delta){
-  const history=liveState?.history||[],next=replayIndex+delta;if(next<0||next>=history.length)return;
+  jumpToReplay(replayIndex+delta);
+}
+function jumpToReplay(index){
+  const history=liveState?.history||[];
+  if(!history.length)return;
+  const next=Math.max(0,Math.min(Number(index),history.length-1));
   replayIndex=next;state={...cloneState(history[next].position),history:cloneState(history)};selected=null;lastMove=null;render();
 }
 function exitReplay(){replayActive=false;state=cloneState(liveState||state);liveState=null;replayIndex=0;selected=null;lastMove=null;render();renderUndo();renderSandbox();scheduleAiMove()}
-function recordText(){
-  const official=officialState(),moves=(official?.history||[]).slice(1).map((item,index)=>`${index+1}. ${item.label}`).join("\n");
-  return `楚河棋局｜房間 ${roomId}\n${moves}\n結果：${official?.winner==="red"?"紅方勝":official?.winner==="black"?"黑方勝":"未完局"}`;
-}
 function escapeHtml(v){const d=document.createElement("div");d.textContent=v;return d.innerHTML}
 function toast(msg){$("#toast").textContent=msg;$("#toast").classList.add("show");setTimeout(()=>$("#toast").classList.remove("show"),1800)}
 
@@ -479,8 +504,6 @@ $("#replay-prev").onclick=()=>stepReplay(-1);
 $("#replay-next").onclick=()=>stepReplay(1);
 $("#replay-exit").onclick=exitReplay;
 $("#replay-sandbox").onclick=enterSandbox;
-$("#record-copy").onclick=async()=>{await navigator.clipboard.writeText(recordText());toast("棋譜已複製")};
-$("#record-share").onclick=async()=>{const text=recordText();if(navigator.share)await navigator.share({title:"楚河棋局棋譜",text,url:location.href});else{await navigator.clipboard.writeText(`${text}\n${location.href}`);toast("棋譜與連結已複製")}};
 $("#sound-toggle").onclick=()=>{soundEnabled=!soundEnabled;localStorage.setItem("xiangqi-sound",soundEnabled?"on":"off");updateSoundToggle();if(soundEnabled)playMoveSound(false)};
 updateSoundToggle();
 renderSandbox();

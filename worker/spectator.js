@@ -1,10 +1,9 @@
 import { handleGet } from './rooms.js';
 import { realtimeStats } from './realtime.js';
-
-function cleanRoomId(value) { return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0,6); }
+import { cleanRoomId, databaseUnavailable } from './shared.js';
 
 export async function handleWatch(request, env) {
-  if (!env?.DB) return Response.json({ error:'DB binding is unavailable' }, { status:500 });
+  if (!env?.DB) return databaseUnavailable();
   const url = new URL(request.url);
   const roomId = cleanRoomId(url.searchParams.get('room'));
   if (!roomId) return Response.json({ error:'房間代碼無效' }, { status:400 });

@@ -1,7 +1,6 @@
 (() => {
   if (typeof pollRoom !== 'function') return;
 
-  const basePollRoom = pollRoom;
   const visibleIntervalMs = 2400;
   const hiddenIntervalMs = 15000;
   const realtimeVisibleIntervalMs = 30000;
@@ -20,27 +19,24 @@
     return document.hidden ? hiddenIntervalMs : visibleIntervalMs;
   }
 
-  pollRoom = async function adaptivePollRoom() {
-    if (!roomId || localMode || polling) return;
+  window.ChuheAppEvents.on('beforePoll', () => {
+    if (!roomId || localMode || polling) return false;
     const now = Date.now();
     const minimumInterval = currentInterval();
     if (!forceNextPoll && now - lastNetworkPoll < minimumInterval) {
       skippedPolls += 1;
-      return;
+      return false;
     }
     polling = true;
     forceNextPoll = false;
     lastNetworkPoll = now;
-    try { await basePollRoom(); completedPolls += 1; }
-    finally { polling = false; }
-  };
-
-  const baseRoomRequest = roomRequest;
-  roomRequest = async function performanceRoomRequest(method, payload = {}) {
-    const data = await baseRoomRequest(method, payload);
+    return true;
+  });
+  window.ChuheAppEvents.on('pollSuccess', () => { completedPolls += 1; });
+  window.ChuheAppEvents.on('pollFinished', () => { polling = false; });
+  window.ChuheAppEvents.on('roomRequestSuccess', ({ method }) => {
     if (method === 'POST') forceNextPoll = true;
-    return data;
-  };
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && roomId && !localMode) {

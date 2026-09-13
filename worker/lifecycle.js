@@ -1,11 +1,8 @@
+import { cleanRoomId, getRoom, refreshHeartbeat, requestJson, requestToken } from './shared.js';
+
 const ONLINE_WINDOW_MS = 45_000;
 const SEAT_TTL_MS = 120_000;
-const HEARTBEAT_WRITE_INTERVAL_MS = 30_000;
 const ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-function cleanRoomId(value) {
-  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-}
 
 export function presenceState(seenAt, now = Date.now()) {
   const seen = Number(seenAt || 0);
@@ -14,44 +11,22 @@ export function presenceState(seenAt, now = Date.now()) {
   return 'online';
 }
 
-async function readRequestIdentity(request, fallbackRoomId = '') {
+async function readRequestIdentity(request, fallbackRoomId = '', requestContext) {
   const url = new URL(request.url);
   if (request.method === 'GET') {
     return {
       roomId: cleanRoomId(url.searchParams.get('room') || fallbackRoomId),
-      token: String(request.headers.get('X-Player-Token') || '').slice(0, 80),
+      token: requestToken(request),
     };
   }
   try {
-    const body = await request.json();
+    const body = await requestJson(request, requestContext);
     return {
       roomId: cleanRoomId(body.roomId || fallbackRoomId),
-      token: String(request.headers.get('X-Player-Token') || body.token || '').slice(0, 80),
+      token: requestToken(request, body.token),
     };
   } catch {
-    return { roomId: cleanRoomId(fallbackRoomId), token: String(request.headers.get('X-Player-Token') || '').slice(0, 80) };
-  }
-}
-
-async function getRoom(db, roomId) {
-  if (!roomId) return null;
-  return db.prepare('SELECT * FROM rooms WHERE room_id = ?').bind(roomId).first();
-}
-
-async function touchReturningPlayer(db, room, token, now) {
-  if (!token || !room) return;
-  if (token === room.red_token) {
-    if (now - Number(room.red_seen || 0) >= HEARTBEAT_WRITE_INTERVAL_MS) {
-      const result = await db.prepare('UPDATE rooms SET red_seen = ? WHERE room_id = ? AND red_token = ?')
-        .bind(now, room.room_id, token).run();
-      if (result.meta?.changes) room.red_seen = now;
-    }
-  } else if (token === room.black_token) {
-    if (now - Number(room.black_seen || 0) >= HEARTBEAT_WRITE_INTERVAL_MS) {
-      const result = await db.prepare('UPDATE rooms SET black_seen = ? WHERE room_id = ? AND black_token = ?')
-        .bind(now, room.room_id, token).run();
-      if (result.meta?.changes) room.black_seen = now;
-    }
+    return { roomId: cleanRoomId(fallbackRoomId), token: requestToken(request) };
   }
 }
 
@@ -112,14 +87,15 @@ export async function decorateRoomResponse(request, env, response) {
   }
 
   const requestCopy = request.clone();
-  const identity = await readRequestIdentity(requestCopy, data.roomId || '');
+  const identity = await readRequestIdentity(requestCopy, data.roomId || '', env.__requestContext);
   if (!identity.roomId) return response;
 
   const now = Date.now();
   const room = await getRoom(env.DB, identity.roomId);
   if (!room) return response;
 
-  await touchReturningPlayer(env.DB, room, identity.token, now);
+  // GET /api/rooms already refreshes this heartbeat in handleGet.
+  if (request.method !== 'GET') await refreshHeartbeat(env.DB, room, identity.token, now);
   await releaseExpiredSeats(env.DB, room, now, identity.token);
 
   data.players = lifecyclePlayers(room, now);

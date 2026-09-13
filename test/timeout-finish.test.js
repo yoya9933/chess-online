@@ -26,9 +26,9 @@ test('local clock expiry immediately locks board while server result is settling
 });
 
 test('authoritative timeout shows dedicated finish copy and sound', () => {
-  assert.match(finish, /result\.type !== 'timeout'/);
+  assert.match(finish, /ChuheText\.timeout/);
   assert.match(finish, /title: '時間到'/);
-  assert.match(finish, /超時/);
+  assert.match(finish, /ChuheText\.timeout/);
   assert.match(finish, /winnerText/);
   assert.match(finish, /playTimeoutSound/);
   assert.match(finish, /tone\(ctx, 880/);
@@ -39,7 +39,7 @@ test('timeout result is visible in normal status, history and XQPGN metadata', (
   assert.match(adjudication, /timeout: '時間到'/);
   assert.match(adjudication, /result\.type === 'timeout'/);
   assert.match(history, /game\.result\?\.type === 'timeout'/);
-  assert.match(history, /超時/);
+  assert.match(history, /ChuheText\.timeout/);
   assert.match(record, /termination: game\?\.result\?\.type/);
   assert.match(record, /\['Termination'/);
   assert.match(record, /\['ResultText'/);

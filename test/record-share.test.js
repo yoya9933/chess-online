@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertCurrentShell } from '../scripts/assertions.js';
 
 const record = readFileSync(new URL('../public/record-system.js', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-const version = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
 
 test('record share prefers native file sharing for full XQPGN payloads', () => {
   assert.match(record, /new File\(\[text\], recordFilename\(\)/);
@@ -23,5 +23,5 @@ test('record share overrides legacy giant-text handler and has safe fallbacks', 
 test('record copy has clipboard fallback and PWA cache carries current version', () => {
   assert.match(record, /navigator\.clipboard\?\.writeText/);
   assert.match(record, /document\.execCommand\?\.\('copy'\)/);
-  assert.ok(sw.includes(`chuhe-shell-v${version}`));
+  assertCurrentShell(sw);
 });
