@@ -1,5 +1,7 @@
 # 楚河棋局
 
+![楚河棋局](https://yoya9933.page/assets/projects/chess.webp)
+
 科技風線上中國象棋平台。**目前版本：v1.24.5**
 
 正式站：<https://chuhe-xiangqi-online.sean8411.workers.dev>
