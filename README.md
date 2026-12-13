@@ -37,3 +37,22 @@ AI 搜尋統計可由瀏覽器執行 `ChuhePlatform.ai.lastSearch` 查看；最�
 ## 版本紀錄
 
 請見 [`CHANGELOG.md`](./CHANGELOG.md) 與 GitHub Releases。
+
+## 架構簡述
+
+- **伺服器權威判定**：棋步合法性、裁決、棋鐘與勝負皆由伺服器判定，前端只送出操作意圖，避免作弊與狀態不一致。
+- **即時同步**：Cloudflare Durable Object 管理房間狀態，WebSocket 推播棋步與事件；D1 保存權威狀態，並有 polling fallback 處理斷線重連。
+- **單機 AI**：Iterative Deepening + Alpha-Beta 搜尋、Transposition Table、Quiescence Search 與 Opening Book，三段難度。
+
+## 本地開發
+
+需求：Node.js >= 22。
+
+```bash
+npm install
+npm run dev        # wrangler dev，本地啟動
+npm test           # 單元測試
+npm run test:e2e   # 多人 / 棋鐘 / 狀態硬化端對端測試
+npm run build      # wrangler deploy --dry-run
+npm run deploy     # 部署至 Cloudflare Workers
+```
