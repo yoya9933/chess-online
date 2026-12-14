@@ -1,58 +1,104 @@
-# 楚河棋局
+<div align="center">
+
+# 楚河棋局 · Chuhe Xiangqi Online
+
+**科技風線上中國象棋平台 — 支援雙人即時聯機、單機 AI、揭棋、棋鐘 2.0、棋譜回放與沙盤推演**
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-chuhe--xiangqi--online-0ea5e9?style=for-the-badge&logo=cloudflare&logoColor=white)](https://chuhe-xiangqi-online.sean8411.workers.dev)
+![Version](https://img.shields.io/badge/version-v1.24.5-6366f1?style=flat-square)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflareworkers&logoColor=white)
+![Cloudflare D1](https://img.shields.io/badge/Cloudflare%20D1-SQLite-F38020?style=flat-square&logo=cloudflare&logoColor=white)
+![WebSocket](https://img.shields.io/badge/Durable%20Objects-WebSocket-14b8a6?style=flat-square)
+![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22-339933?style=flat-square&logo=node.js&logoColor=white)
+
+<br />
 
 ![楚河棋局](https://yoya9933.page/assets/projects/chess.webp)
 
-科技風線上中國象棋平台。**目前版本：v1.24.5**
+</div>
 
-正式站：<https://chuhe-xiangqi-online.sean8411.workers.dev>
+---
 
-## 核心能力
+## 核心功能
 
-- 標準象棋／揭棋、伺服器權威棋規、裁決與 Chess Clock 2.0
-- Durable Object + WebSocket 即時通知，D1 權威狀態與 polling fallback
-- 正式觀戰、單機 AI 3.2.1：Iterative Deepening + Alpha-Beta + Transposition Table + Quiescence Search + Move Ordering + Piece-Square Tables + Piece-directed Move Generator + Opening Book
-- AI 三段難度搜尋上限為簡單 2 ply、普通 6 ply、困難 9 ply；普通／困難思考時間仍維持 320ms／850ms，以更快的走法生成和低配置棋盤複製換取更高完成深度
-- 標準象棋 Opening Book：開局階段依中炮、屏風馬、仙人指路、飛相等常見著法加權選擇；同一組開局著法即使順序不同或中間插入其他合法發展著，也能用 transposition matching 重新接回相同定式。AI 會記住各開局節點上一局的選擇，簡單／普通避免連續重複同一著，困難則降低重複著權重以兼顧棋力與變化
-- AI 長將保護：單機 AI 會比對實際棋譜 history；重複將軍局面會降權，準備形成第三次相同長將時會優先改走其他合理著，真正將死照常成立
-- `XQPGN/2` 棋譜：匯出／匯入 `.xqg`、逐手局面、點選跳手、註記、分析分支；分享棋譜會優先透過 Web Share API 分享 `.xqg` 檔案，讓大型棋譜順暢透過手機分享
-- Game State Hardening：悔棋／棋鐘／重連／重開／裁決的跨功能 regression tests
-- 棋鐘支援 10/20/30 分鐘、3+2、10+5 與自訂時間；重新開局保留時間控制但重置雙方時間
-- Timeout Finish Effect：時間歸零立即鎖盤，顯示「時間到／某方超時／某方勝」、專用音效，並同步給觀戰者與歷史／棋譜
-- Match Panel UI：好友房間資訊、等待狀態、工具列，以及與 segmented control 同一垂直中心線的陣營選擇
-- Solo Setup UI：名稱、房號與 AI 難度使用一致的暗色科技欄位，AI select 呈現一致的暗色科技外觀
-- Responsive：手機橫向防溢出、Header 換列、房間工具／陣營窄螢幕 fallback、棋子字級縮放已收斂到單一 `responsive.css` 統一管理
-- PWA shell 會刷新 enhancement loader，避免新版 UI 被舊 Service Worker cache 卡住
-- 歷史對局、PWA、Responsive、Accessibility、安全與可觀測性
+### 對戰與規則引擎
+- **標準象棋與揭棋**：完整伺服器權威棋規判定、和棋／認輸／長將裁決與 Chess Clock 2.0。
+- **即時聯機與正式觀戰**：以 Cloudflare Durable Objects + WebSocket 即時推播棋步與事件，搭配 D1 權威狀態儲存與 polling fallback 處理斷線重連。
+- **Chess Clock 2.0 與超時結算**：支援 `10 / 20 / 30` 分鐘、`3+2`、`10+5` 與自訂時間控制；時間歸零即時鎖盤、播放專用音效並同步給觀戰者與歷史棋譜，重新開局時保留時間設定並重置雙方計時。
+- **Game State Hardening**：涵蓋悔棋、棋鐘、斷線重連、重開局與裁決流程的跨功能回歸測試。
 
-新版 `.xqg` 會保存完整 Replay 局面、註記與結束原因；舊 `XQPGN/1` 依原格式的著法文字辨識並還原對局。
+### 單機 AI 3.2.1
+- **搜尋架構**：Iterative Deepening + Alpha-Beta 剪枝 + Transposition Table + Quiescence Search + Move Ordering + Piece-Square Tables + Piece-directed Move Generator。
+- **三段難度配置**：搜尋上限為簡單 `2 ply`、普通 `6 ply`、困難 `9 ply`；普通／困難思考時間維持 `320ms`／`850ms`，透過更快的走法生成與低配置棋盤複製提升完成深度。
+- **標準象棋 Opening Book**：涵蓋中炮、屏風馬、仙人指路、飛相等常見開局定式，支援 **Transposition Matching**（即使著法順序不同或插入合法發展著也能重新接回定式），並記錄上一局選擇以降低重複開局。
+- **長將保護**：比對實際棋譜歷史，重複將軍局面自動降權，準備形成第三次相同長將時優先改走其他合理著（真正將死照常成立）。
+- **搜尋除錯介面**：可在瀏覽器主控台透過 `ChuhePlatform.ai.lastSearch` 查看搜尋統計，並以 `ChuhePlatform.ai.lastDecision` 檢視決策來源（`opening-book`、`search`、`perpetual-check-guard` 及 `sequence`／`transposition` 命中類型）。
 
-AI 搜尋統計可由瀏覽器執行 `ChuhePlatform.ai.lastSearch` 查看；最近一次 AI 決策來源可由 `ChuhePlatform.ai.lastDecision` 查看，會標示 `opening-book`、`search` 或 `perpetual-check-guard`，Opening Book 命中時也會標示 `sequence` 或 `transposition`。
+### 棋譜、介面與 PWA
+- **`XQPGN/2` 棋譜系統**：支援 `.xqg` 匯出／匯入、逐手局面回放、點選跳手、對局註記與分析分支，向下相容舊版 `XQPGN/1`；手機端優先透過 Web Share API 分享 `.xqg` 檔案。
+- **暗色科技介面與響應式設計**：整合 Match Panel（好友房間、工具列、陣營切換）、Solo Setup 與單一 `responsive.css` 行動版排版管理，並具備歷史對局、無障礙支援與 PWA（含 Service Worker 快取刷新機制）。
 
-## 驗證與部署
+---
 
-發新版只需執行 `npm run release:patch`，再提交並推送 `main`。GitHub Actions 會自動驗證、套用 D1 migration、部署 Cloudflare Worker，並建立對應版本的 Git tag 與 GitHub Release。
+## 系統架構
 
-推送前可在本機執行 `npm run check:version`、`npm test`、`npm run test:e2e`、`npm run test:browser` 與 `npm run build`。
+- **伺服器權威判定**：所有棋步合法性、裁決、棋鐘與勝負皆由 Cloudflare Worker 判定，前端僅送出操作意圖，確保對局公平與狀態一致。
+- **即時狀態同步**：Cloudflare Durable Object（`RoomRealtime`）管理房間即時連線與 WebSocket 廣播，Cloudflare D1（SQLite）保存房間、對局歷史與局面紀錄，並提供 polling fallback。
+- **純淨無框架前端**：前端採原生 JavaScript／CSS 模組化載入，輕量且易於離線快取。
 
-## 版本紀錄
+---
 
-請見 [`CHANGELOG.md`](./CHANGELOG.md) 與 GitHub Releases。
+## 專案結構
 
-## 架構簡述
+```text
+chess-online/
+├── worker/                 # Cloudflare Worker 後端（規則、裁決、棋鐘、房間、即時同步、安全與觀測）
+├── public/                 # 前端介面、單機 AI 引擎、棋譜系統、觀戰、PWA 與響應式樣式
+├── drizzle/                # Cloudflare D1 SQL 資料庫遷移檔
+├── test/                   # Node.js 單元測試（規則、AI、棋鐘、裁決、即時同步、UI 與安全）
+├── e2e/                    # 端對端測試（多人聯機、狀態硬化、棋鐘 v2、瀏覽器煙霧測試）
+├── scripts/                # 版本檢查與同步腳本
+├── wrangler.jsonc          # Cloudflare Workers / D1 / Durable Objects 設定
+└── CHANGELOG.md            # 完整版本更新紀錄
+```
 
-- **伺服器權威判定**：棋步合法性、裁決、棋鐘與勝負皆由伺服器判定，前端送出操作意圖，確保判定一致與對局公平。
-- **即時同步**：Cloudflare Durable Object 管理房間狀態，WebSocket 推播棋步與事件；D1 保存權威狀態，並有 polling fallback 處理斷線重連。
-- **單機 AI**：Iterative Deepening + Alpha-Beta 搜尋、Transposition Table、Quiescence Search 與 Opening Book，三段難度。
+---
 
-## 本地開發
+## 本地開發與測試
 
-需求：Node.js >= 22。
+環境需求：**Node.js >= 22**
 
 ```bash
+# 安裝依賴
 npm install
-npm run dev        # wrangler dev，本地啟動
-npm test           # 單元測試
-npm run test:e2e   # 多人 / 棋鐘 / 狀態硬化端對端測試
-npm run build      # wrangler deploy --dry-run
-npm run deploy     # 部署至 Cloudflare Workers
+
+# 啟動本地開發伺服器（wrangler dev）
+npm run dev
+
+# 執行單元測試
+npm test
+
+# 執行端對端測試（多人 / 狀態硬化 / 棋鐘 v2）
+npm run test:e2e
+
+# 執行瀏覽器煙霧測試
+npm run test:browser
+
+# 檢查版本一致性與模擬建置
+npm run check:version
+npm run build
 ```
+
+---
+
+## 版本發布與部署
+
+發佈新版本只需執行：
+
+```bash
+npm run release:patch
+```
+
+提交並推送至 `main` 後，GitHub Actions（`.github/workflows/deploy-cloudflare.yml`）會自動執行驗證、套用 D1 migration、部署 Cloudflare Worker，並建立對應版本的 Git tag 與 GitHub Release。如需手動部署可執行 `npm run deploy`。
+
+完整版本歷史請見 [`CHANGELOG.md`](./CHANGELOG.md) 與 [GitHub Releases](https://github.com/yoya9933/chess-online/releases)。
