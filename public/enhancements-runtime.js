@@ -155,17 +155,14 @@
 
   if (copyButton) {
     copyButton.onclick = async () => {
-      const idle = copyButton.textContent;
       try {
         await navigator.clipboard.writeText(location.href);
-        copyButton.textContent = '已複製邀請連結 ✓';
         copyButton.classList.add('copy-success');
         toast('邀請連結已複製');
       } catch {
         toast('無法自動複製，請手動複製網址');
       } finally {
         setTimeout(() => {
-          copyButton.textContent = idle;
           copyButton.classList.remove('copy-success');
         }, 1600);
       }

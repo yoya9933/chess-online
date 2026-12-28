@@ -73,6 +73,9 @@
     </section>
 
     <section id="game" class="game hidden">
+      <dialog id="settings" aria-label="房間與設定">
+        <div class="sheet-head">房間與設定<button id="close-settings" type="button">關閉</button></div>
+      </dialog>
       <aside class="game-info">
         <div>
           <p class="eyebrow">PRIVATE MATCH</p>
@@ -81,9 +84,9 @@
           <section class="side-section" aria-label="對局工具">
             <p class="side-section-title">對局工具</p>
             <div class="side-tool-grid">
-              <button id="copy-link" class="secondary">複製邀請連結</button>
-              <button id="sound-toggle" class="secondary" type="button" aria-pressed="true">音效：開</button>
-              <button id="setup-enter" class="secondary" type="button">自訂棋局</button>
+              <button id="copy-link" class="secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 15l6-6M8 10l-4 4a4 4 0 0 0 6 6l4-4M10 8l4-4a4 4 0 0 1 6 6l-4 4"/></svg>複製邀請連結</button>
+              <button id="theme-toggle" type="button" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 2v20"/></svg><span>霓虹墨玉</span></button>
+              <button id="setup-enter" class="secondary" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20l1-5L17 3l4 4L9 19zM14 6l4 4"/></svg>自訂棋局</button>
             </div>
           </section>
           <div class="side-section in-game-color" aria-label="選擇對局陣營">
@@ -116,24 +119,6 @@
           </div>
         </div>
         <div class="actions">
-          <div id="undo-waiting" class="undo-panel hidden" role="status">
-            <strong>等待對方回覆</strong>
-            <small id="undo-waiting-detail"></small>
-          </div>
-          <dialog id="undo-panel" class="undo-panel" role="dialog" aria-modal="true"
-                  aria-labelledby="undo-message" aria-describedby="undo-detail">
-            <p id="undo-message"></p>
-            <small id="undo-detail"></small>
-            <div id="undo-response" class="undo-response">
-              <button id="undo-accept" class="match-action" type="button">同意</button>
-              <button id="undo-reject" class="match-action" type="button">拒絕</button>
-            </div>
-          </dialog>
-          <button id="undo-request" class="match-action" type="button" aria-describedby="undo-help" disabled>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h11a7 7 0 0 1 7 7v2"/></svg>
-            <span id="undo-label">請求悔棋</span>
-          </button>
-          <small id="undo-help"></small>
           <button id="restart" class="text-button match-action">重新開局</button>
           <a href="/" class="match-action leave-game">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>
@@ -143,8 +128,22 @@
       </aside>
       <div class="board-area">
         <div id="status" class="status">等待棋友加入…</div>
+        <button id="open-settings" aria-controls="settings" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h9m4 0h5M8 4h4v6H8zM12 14h4v6h-4z"/></svg>房間與設定</button>
+        <div class="seat" id="seat-black"><b>黑方</b><span></span><small></small><strong id="clock-black">不限時</strong></div>
+        <div id="board" class="board" aria-label="中國象棋棋盤"></div>
+        <div class="seat" id="seat-red"><b>紅方</b><span></span><small></small><strong id="clock-red">不限時</strong></div>
         <div id="sandbox-toolbar" class="sandbox-toolbar">
-          <button id="sandbox-enter" class="secondary" type="button" aria-describedby="sandbox-help">沙盤推演</button>
+          <button id="undo-request" class="match-action" type="button" aria-describedby="undo-help" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h11a7 7 0 0 1 7 7v2"/></svg>
+            <span id="undo-label">請求悔棋</span>
+          </button>
+          <button id="sandbox-enter" class="secondary" type="button" aria-describedby="sandbox-help"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3z M9 3v18m6-18v18M3 9h18M3 15h18"/></svg>沙盤推演</button>
+          <div id="adjudication-panel" class="hidden" role="group" aria-label="棋局裁決">
+            <button id="draw-request"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9l5-5 4 2 4-2 5 5-3 3 M3 9l-1 4 7 7 3-1m-6-7 8 8 3-3m-8-4 7 6 4-4-8-7-4 3-2-2 6-3"/></svg><span id="draw-label">提議和棋</span></button>
+            <button id="resign-game"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 5 15 0v10c-6 5-10-5-15 0"/></svg>認輸</button>
+          </div>
+          <button id="sound-toggle" class="secondary" type="button" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z M16 8q4 4 0 8m3-11q7 7 0 14"/></svg><span id="sound-label">音效</span></button>
+          <small id="undo-help"></small>
           <small id="sandbox-help">試走不同變化，不會影響正式棋局。</small>
           <div id="sandbox-controls" class="hidden">
             <button id="sandbox-prev" class="secondary" type="button">上一步</button>
@@ -163,11 +162,33 @@
             <button id="setup-cancel" class="secondary" type="button">取消</button>
           </div>
         </div>
-        <div id="board" class="board" aria-label="中國象棋棋盤"></div>
+          <div id="undo-waiting" class="undo-panel hidden" role="status">
+            <strong>等待對方回覆</strong>
+            <small id="undo-waiting-detail"></small>
+          </div>
+          <dialog id="undo-panel" class="undo-panel" role="dialog" aria-modal="true"
+                  aria-labelledby="undo-message" aria-describedby="undo-detail">
+            <p id="undo-message"></p>
+            <small id="undo-detail"></small>
+            <div id="undo-response" class="undo-response">
+              <button id="undo-accept" class="match-action" type="button">同意</button>
+              <button id="undo-reject" class="match-action" type="button">拒絕</button>
+            </div>
+          </dialog>
+        <dialog id="draw-response" role="dialog" aria-modal="true" aria-labelledby="draw-message">
+          <h3 id="draw-message">對方提議和棋</h3>
+          <p>同意後，本局將以和棋結束。</p>
+          <div class="responses"><button id="draw-accept">同意和棋</button><button id="draw-reject">拒絕和棋</button></div>
+        </dialog>
+        <dialog id="finish-panel" role="dialog" aria-modal="true" aria-labelledby="finish-title">
+          <h3 id="finish-title"></h3>
+          <p id="finish-reason"></p>
+          <div class="responses"><button id="view-board">檢視棋盤</button><button id="play-again">再來一局</button></div>
+        </dialog>
       </div>
     </section>
   </main>
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status"></div>
   <script src="/app.js"></script>
   <script src="/ai-core.js"></script>
   <script src="/sandbox-gomoku-architecture.js?v=20260805-2350"></script>

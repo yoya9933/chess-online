@@ -29,6 +29,7 @@
   function applySoloPanel() {
     game.classList.toggle("solo-mode", localMode);
 
+    if (document.body.classList.contains("history-mode") || (localMode && myColor === "spectator")) return;
     if (localMode) {
       if (modeEyebrow) modeEyebrow.textContent = "SOLO MATCH";
       if (gameTitle) gameTitle.textContent = "人機對戰";
@@ -45,7 +46,7 @@
     }
 
     if (modeEyebrow) modeEyebrow.textContent = "PRIVATE MATCH";
-    if (gameTitle) gameTitle.textContent = state.variant === "jieqi" ? "揭棋對局" : "好友對局";
+    if (gameTitle) gameTitle.textContent = (myColor === "spectator" ? "觀戰 · " : "") + (state.variant === "jieqi" ? "揭棋對局" : "好友對局");
     if (roomLabel && roomId) roomLabel.textContent = `房間代碼 · ${roomId}`;
     copyLink?.classList.remove("hidden");
     restoreRestartButton();
