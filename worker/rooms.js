@@ -1,3 +1,4 @@
+import { resumeClockAfterUndo } from "./clock.js";
 import { cloneBoard, hasLegalMove, legalMove } from "./rules.js";
 import { cleanupOldRooms } from "./lifecycle.js";
 import { cleanRoomId, databaseUnavailable, getRoom, json, playerColor, refreshHeartbeat, requestJson, requestToken } from "./shared.js";
@@ -221,35 +222,54 @@ export async function handlePost(request, env) {
         revision: expectedRevision + 1,
         updated_at: now,
       };
-    } else if (action === "request-undo") {
-      const currentState = JSON.parse(room.state);
-      const history = Array.isArray(currentState.history) ? currentState.history : [];
-      if (history.length <= 1 && !room.previous_state) return json({ error: "已經回到開局，沒有可以撤回的棋步" }, 409);
-      if (room.undo_requested_by) return json({ error: "已有悔棋請求等待回覆" }, 409);
-      await db.prepare(
-        "UPDATE rooms SET undo_requested_by = ?, revision = revision + 1, updated_at = ? WHERE room_id = ?"
-      ).bind(color, now, roomId).run();
-    } else if (action === "respond-undo") {
-      if (!room.undo_requested_by) return json({ error: "悔棋請求已失效" }, 409);
-      if (room.undo_requested_by === color) return json({ error: "請等待對方回覆" }, 403);
-      if (body.accept) {
-        const currentState = JSON.parse(room.state);
-        const history = Array.isArray(currentState.history) ? currentState.history : [];
-        let restoredState = null;
-        if (history.length > 1) {
-          const previousPosition = history[history.length - 2]?.position;
-          if (previousPosition?.board) restoredState = { ...previousPosition, history: history.slice(0, -1) };
-        }
-        if (!restoredState && room.previous_state) restoredState = JSON.parse(room.previous_state);
-        if (!restoredState) return json({ error: "已經回到開局，沒有可以撤回的棋步" }, 409);
-        await db.prepare(
-          "UPDATE rooms SET state = ?, previous_state = NULL, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ?"
-        ).bind(JSON.stringify(restoredState), now, roomId).run();
-      } else {
-        await db.prepare(
-          "UPDATE rooms SET undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ?"
-        ).bind(now, roomId).run();
+    } else if (action === "request-undo" || action === "respond-undo") {
+      const current = JSON.parse(room.state);
+      if (body.revision !== room.revision) return json({ error: "棋局已更新，請確認最新棋步" }, 409);
+      if (current.winner || current.result?.finished) return json({ error: "對局已結束，無法悔棋" }, 409);
+      if (current.drawRequestBy) return json({ error: "請先處理和棋請求" }, 409);
+      if (current.variant === "jieqi") return json({ error: "暗子揭曉後無法保密，線上揭棋不開放悔棋" }, 409);
+      if (!room.red_token || !room.black_token) return json({ error: "請等待對手加入" }, 409);
+      const history = current.history;
+      const previous = history?.at(-2)?.position;
+      if (!previous?.board || previous.winner || previous.turn === current.turn) {
+        return json({ error: "沒有可撤回的棋步" }, 409);
       }
+
+      let result;
+      if (action === "request-undo") {
+        if (room.undo_requested_by) return json({ error: "已有悔棋請求等待回覆" }, 409);
+        result = await db.prepare(
+          "UPDATE rooms SET undo_requested_by = ?, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?"
+        ).bind(color, now, roomId, room.revision).run();
+      } else {
+        if (!room.undo_requested_by) return json({ error: "悔棋請求已失效" }, 409);
+        if (room.undo_requested_by === color) return json({ error: "請等待對方回覆" }, 403);
+        if (typeof body.accept !== "boolean") return json({ error: "請選擇同意或拒絕" }, 400);
+        if (!body.accept) {
+          result = await db.prepare(
+            "UPDATE rooms SET undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?"
+          ).bind(now, roomId, room.revision).run();
+        } else {
+          // Only restore an authoritative, playable prefix. Request revisions are not moves.
+          if (!hasLegalMove(previous.turn, previous.board, previous.variant)) {
+            return json({ error: "無法回到已結束的局面" }, 409);
+          }
+          const restored = { ...previous, history: history.slice(0, -1) };
+          if (current.clock?.configured) restored.clock = resumeClockAfterUndo(current.clock, restored.turn, now);
+          // Both writes use the same revision guard in one D1 transaction.
+          [, result] = await db.batch([
+            db.prepare(`
+              DELETE FROM position_log WHERE room_id = ?
+                AND revision = (SELECT MAX(revision) FROM position_log WHERE room_id = ?)
+                AND EXISTS (SELECT 1 FROM rooms WHERE room_id = ? AND revision = ?)
+            `).bind(roomId, roomId, roomId, room.revision),
+            db.prepare(
+              "UPDATE rooms SET state = ?, previous_state = NULL, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?"
+            ).bind(JSON.stringify(restored), now, roomId, room.revision),
+          ]);
+        }
+      }
+      if (!result.meta?.changes) return json({ error: "棋局已更新，請確認最新棋步" }, 409);
     } else if (action === "restart") {
       const currentState = JSON.parse(room.state);
       await db.prepare(

@@ -67,8 +67,25 @@ try {
   });
 
   console.log("[e2e] request and accept undo between two players");
-  await postRoom(redToken, { action: "request-undo", roomId: matchRoom });
-  const undone = await postRoom(blackToken, { action: "respond-undo", roomId: matchRoom, accept: true });
+  const upgrade = await server.fetch(`/api/realtime?room=${matchRoom}&role=player`, {
+    headers: { Upgrade: "websocket" },
+  });
+  assert.equal(upgrade.status, 101);
+  const ws = upgrade.webSocket;
+  ws.accept();
+  const update = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("missing undo notification")), 3000);
+    ws.addEventListener("message", ({ data }) => {
+      const message = JSON.parse(data);
+      if (message.type !== "room-update") return;
+      clearTimeout(timeout);
+      resolve(message);
+    });
+  });
+  const pending = await postRoom(redToken, { action: "request-undo", roomId: matchRoom, revision: blackAfter.revision });
+  assert.equal((await update).revision, pending.revision);
+  ws.close(1000);
+  const undone = await postRoom(blackToken, { action: "respond-undo", roomId: matchRoom, revision: pending.revision, accept: true });
   assert.equal(undone.state.turn, "red");
   assert.equal(undone.state.board[6][0]?.c, "red");
   assert.equal(undone.state.board[5][0], null);
@@ -100,6 +117,11 @@ try {
   const jieqiRoom = roomId("J");
   const jieqiToken = randomUUID();
   const jieqi = await join(jieqiToken, jieqiRoom, "Jieqi A", "red", "jieqi");
+  await join(randomUUID(), jieqiRoom, "Jieqi B", "black", "jieqi");
+  const revealed = await postRoom(jieqiToken, { action: "move", roomId: jieqiRoom, revision: jieqi.revision,
+    from: { x: 0, y: 6 }, to: { x: 0, y: 5 } });
+  const denied = await postRoom(jieqiToken, { action: "request-undo", roomId: jieqiRoom, revision: revealed.revision }, 409);
+  assert.match(denied.error, /揭棋/);
   const covered = jieqi.state.board.flat().filter((piece) => piece?.h && piece.t === "?");
   assert.ok(covered.length > 0, "expected covered Jieqi pieces to be masked");
   assert.equal(jieqi.state.board.flat().some((piece) => piece?.h && piece.t !== "?"), false);

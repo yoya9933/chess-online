@@ -30,7 +30,7 @@ export function secureResponse(response) {
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  return new Response(response.body, { status: response.status, statusText: response.statusText, webSocket: response.webSocket, headers });
 }
 
 function jsonError(message, status, extraHeaders = {}) {

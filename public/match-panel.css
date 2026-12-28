@@ -72,3 +72,7 @@
 .game-info .in-game-color>.side-section-title::before{display:none!important}
 .game-info .in-game-color>.side-choice-row{width:100%;margin:0!important;align-self:center!important}
 @media(max-width:420px){.game-info .in-game-color{column-gap:10px!important;min-height:62px}}
+
+#undo-help { display:block; margin-top:10px; color:#c9c1b4; line-height:1.5; }
+#undo-help:empty, .history-mode #undo-help { display:none; }
+#undo-request:disabled { opacity:.65; cursor:not-allowed; }
