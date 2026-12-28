@@ -415,13 +415,13 @@ function localUndoIndex(history, color){
 }
 function undoBlockReason(){
   if(myColor==="spectator")return "觀戰者不能悔棋";
-  if(sandboxActive)return "沙盤請用「上一步」，不影響正式棋局";
+  if(sandboxActive)return "沙盤推演請用「上一步」";
   if(replayActive)return "回放請用「上一步」查看棋譜";
   if(setupActive)return "請先結束棋局設定";
   if(localMode)return localUndoIndex(state.history||[],myColor)<0?"你還沒走棋":"";
   if(movePending)return "正在同步棋步";
   if(state.winner||state.result?.finished)return "對局已結束，無法悔棋";
-  if(state.variant==="jieqi")return "暗子揭曉後無法保密，線上揭棋不開放悔棋";
+  if(state.variant==="jieqi")return "為保護暗子，線上揭棋不開放悔棋";
   if(state.drawRequestBy)return "請先處理和棋請求";
   if(players.length<2)return "請等待對手加入";
   if((state.history?.length||0)<2)return "開局尚無棋步可撤回";
@@ -434,16 +434,20 @@ function renderUndo(){
   const side=state.turn==="red"?"黑方":"紅方";
   const target=side+"上一手";
   const clock=state.clock?.configured?"等待時繼續計時，悔棋不退還用時。":"";
-  const hint=reason||(localMode?"退回你上一手之前，連同電腦回應一起撤回。":
+  const hint=reason||(localMode?"撤回你的上一手與電腦回應。":
     pending?"繼續走棋會取消請求。"+clock:"需對手同意，只撤回"+target+"。"+clock);
-  request.textContent=undoBusy?"處理中…":localMode?"悔棋":pending?(mine?"等待對方回覆":"請回覆悔棋"):"請求悔棋";
+  $("#undo-label").textContent=undoBusy?"處理中…":localMode?"悔棋":pending?(mine?"等待對方回覆":"請回覆悔棋"):"請求悔棋";
   request.disabled=Boolean(reason||pending||undoBusy);
   request.title=hint;
   $("#undo-help").textContent=pending?"":hint;
   panel.classList.toggle("hidden",!pending);
   response.classList.toggle("hidden",!pending||mine);
   $("#undo-accept").disabled=$("#undo-reject").disabled=!pending||mine||undoBusy;
-  if(pending)$("#undo-message").textContent=(mine?"已請求撤回"+target+"，等待對方回覆。":"對方希望撤回"+target+"，是否同意？")+hint;
+  panel.classList.toggle("waiting",pending&&mine);
+  if(pending){
+    $("#undo-message").textContent=mine?"等待對方回覆":"對方想撤回"+target;
+    $("#undo-detail").textContent=(mine?"已請求撤回"+target+"。":"")+hint;
+  }
 }
 function focusRestoredMove(from){
   if(!from)return;

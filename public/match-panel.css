@@ -73,6 +73,50 @@
 .game-info .in-game-color>.side-choice-row{width:100%;margin:0!important;align-self:center!important}
 @media(max-width:420px){.game-info .in-game-color{column-gap:10px!important;min-height:62px}}
 
-#undo-help { display:block; margin-top:10px; color:#c9c1b4; line-height:1.5; }
-#undo-help:empty, .history-mode #undo-help { display:none; }
-#undo-request:disabled { opacity:.65; cursor:not-allowed; }
+/* Keep the hint with the controls when clock and draw panels mount. */
+.game-info .actions {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:center;
+  gap:8px;
+  margin:12px 0 0;
+  padding:14px 0 0;
+  border-top:1px solid #52d9e429;
+}
+.actions .match-action {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:44px;
+  padding:8px 4px;
+  border:1px solid #ffffff30;
+  border-radius:10px;
+  background:linear-gradient(#ffffff0e,#ffffff06);
+  color:#cbd7d8;
+  font:600 13px/1.4 "Noto Sans TC",sans-serif;
+  text-decoration:none;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:filter .15s,transform .15s,border-color .15s;
+}
+.actions svg { width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round }
+#undo-request { border-color:#53dbe567;color:#82ebef;background:linear-gradient(#174049,#0b292f) }
+.actions .leave-game,#undo-reject { color:#ffaaa1;border-color:#f685765c;background:linear-gradient(#3b2226,#27181d) }
+#undo-accept { background:#6ce4ec;color:#06262c;border-color:#94f6f9 }
+.actions .match-action:disabled,#undo-request:disabled,#undo-response button:disabled { color:#889da2;background:#ffffff06;border-color:#ffffff1f;cursor:not-allowed }
+.actions .match-action:hover:not(:disabled) { border-color:currentColor;filter:brightness(1.16) }
+.actions .match-action:active:not(:disabled) { transform:scale(.97);filter:brightness(.9) }
+.actions .match-action:focus-visible { outline:2px solid #8cf3ff;outline-offset:2px }
+#undo-panel,#undo-help,.game:not(.solo-mode) #undo-request,.history-mode .leave-game { grid-column:1/-1 }
+#undo-help,#undo-detail { display:block;color:#9fb6ba;font-size:12px;line-height:1.55;text-wrap:pretty }
+#undo-help { text-align:center }
+.solo-mode #undo-help { grid-row:2 }
+#undo-help:empty,.history-mode #undo-help,#undo-panel:not(.hidden) ~ #undo-request { display:none }
+#undo-panel { margin:0;padding:12px;border:1px solid #56d9e752;background:#47c4d510;color:#84edf4 }
+#undo-panel.waiting { border-color:#d6aa554d;background:#d6aa5510;color:#edc886 }
+#undo-message { font-size:14px;font-weight:700;margin-bottom:4px }
+#undo-response { display:grid;grid-template-columns:1fr 1fr;gap:8px }
+@media (prefers-reduced-motion:reduce) {
+  .actions .match-action { transition:none }
+}

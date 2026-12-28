@@ -100,13 +100,6 @@
           <div id="captured-list" class="captured-list"></div>
           <small>明子雙方可見，暗子真身僅吃子方可見</small>
         </div>
-        <div id="undo-panel" class="undo-panel hidden" role="status">
-          <p id="undo-message"></p>
-          <div id="undo-response" class="undo-response hidden">
-            <button id="undo-accept" class="secondary" type="button">同意</button>
-            <button id="undo-reject" class="secondary" type="button">拒絕</button>
-          </div>
-        </div>
         <div id="replay-panel" class="replay-panel hidden">
           <p class="eyebrow">GAME RECORD</p>
           <p id="replay-label">棋譜回放</p>
@@ -122,11 +115,25 @@
             <button id="record-share" class="text-button" type="button">分享棋譜</button>
           </div>
         </div>
-        <small id="undo-help"></small>
         <div class="actions">
-          <button id="undo-request" class="text-button" type="button" aria-describedby="undo-help" disabled>請求悔棋</button>
-          <button id="restart" class="text-button">重新開局</button>
-          <a href="/" class="text-button">離開棋局</a>
+          <div id="undo-panel" class="undo-panel hidden" role="status">
+            <p id="undo-message"></p>
+            <small id="undo-detail"></small>
+            <div id="undo-response" class="undo-response hidden">
+              <button id="undo-accept" class="match-action" type="button">同意</button>
+              <button id="undo-reject" class="match-action" type="button">拒絕</button>
+            </div>
+          </div>
+          <button id="undo-request" class="match-action" type="button" aria-describedby="undo-help" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h11a7 7 0 0 1 7 7v2"/></svg>
+            <span id="undo-label">請求悔棋</span>
+          </button>
+          <small id="undo-help"></small>
+          <button id="restart" class="text-button match-action">重新開局</button>
+          <a href="/" class="match-action leave-game">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>
+            離開棋局
+          </a>
         </div>
       </aside>
       <div class="board-area">

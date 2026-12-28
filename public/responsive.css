@@ -51,7 +51,6 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .setup-controls>*,.clock-config>*,.clock-custom>*,.analysis-toolbar>*,.platform-button-row>*{min-width:0;max-width:100%}
 
   .actions{position:static;z-index:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:14px 0 8px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none}
-  .actions .text-button{color:#c9c1b4;text-align:center;font-size:12px}
 }
 
 @media (max-width:560px){
@@ -92,7 +91,6 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .clock-faces{grid-template-columns:repeat(2,minmax(0,1fr))}
   .clock-faces>div,.clock-config select,.clock-config input,.clock-config button,.clock-custom label,.clock-custom input{min-width:0;max-width:100%}
   .analysis-toolbar .secondary,.platform-button-row .secondary{flex:1 1 120px}
-  .actions .text-button{min-width:0;white-space:normal;word-break:keep-all}
 }
 
 @media (max-width:380px){
@@ -103,8 +101,6 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .game-info .in-game-color{grid-template-columns:1fr!important;row-gap:8px!important;min-height:0!important;padding:6px 0!important}
   .game-info .in-game-color>.side-section-title{width:100%!important;height:auto!important;min-height:22px!important;justify-content:center!important;text-align:center!important;padding-top:0!important}
   .intro-features{gap:6px}
-  .actions{gap:4px!important;padding:0!important}
-  .actions .text-button{padding-inline:4px;font-size:11px!important}
   .clock-faces strong{font-size:1.08rem}
 }
 
