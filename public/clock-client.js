@@ -69,17 +69,13 @@
   function ensurePanel() {
     let panel = document.querySelector('#clock-panel');
     if (panel) return panel;
-    const anchor = document.querySelector('#adjudication-panel') || document.querySelector('.actions');
+    const anchor = document.querySelector('.actions');
     if (!anchor?.parentNode) return null;
     panel = document.createElement('section');
     panel.id = 'clock-panel';
     panel.className = 'platform-panel clock-panel';
     panel.innerHTML = `
       <p class="side-section-title">棋鐘</p>
-      <div class="clock-faces">
-        <div><span>紅方</span><strong id="clock-red">--:--</strong></div>
-        <div><span>黑方</span><strong id="clock-black">--:--</strong></div>
-      </div>
       <div id="clock-config" class="clock-config">
         <select id="clock-preset" aria-label="棋鐘時間">
           <option value="600000:0">10 分鐘</option>
@@ -140,7 +136,7 @@
     if (!panel) return;
     const isOnlinePlayer = !localMode && (myColor === 'red' || myColor === 'black');
     panel.classList.toggle('hidden', !isOnlinePlayer);
-    if (!isOnlinePlayer) {
+    if (localMode || !roomId) {
       setExpiredLocally(false);
       return;
     }
@@ -150,11 +146,11 @@
     const finished = Boolean(state?.result?.finished);
     const red = configured ? visibleRemaining(clock, 'red') : 0;
     const black = configured ? visibleRemaining(clock, 'black') : 0;
-    const redNode = panel.querySelector('#clock-red');
-    const blackNode = panel.querySelector('#clock-black');
+    const redNode = document.querySelector('#clock-red');
+    const blackNode = document.querySelector('#clock-black');
 
-    redNode.textContent = configured ? fmt(red) : '--:--';
-    blackNode.textContent = configured ? fmt(black) : '--:--';
+    redNode.textContent = configured ? fmt(red) : '不限時';
+    blackNode.textContent = configured ? fmt(black) : '不限時';
     redNode.classList.toggle('active', configured && !finished && clock.active === 'red' && clock.started);
     blackNode.classList.toggle('active', configured && !finished && clock.active === 'black' && clock.started);
     redNode.classList.toggle('low-time', configured && !finished && clock.active === 'red' && clock.started && red <= 30_000);
@@ -171,7 +167,7 @@
       ? `${Math.round(clock.initialMs / 60000)} 分鐘${clock.incrementMs ? ` + ${clock.incrementMs / 1000} 秒` : ''} · ${clock.started ? (finished ? '已結束' : '進行中') : '第一手後啟動'}${syncText}`
       : '未設定棋鐘';
 
-    if (expired && !clockRuntime.settleRequested) {
+    if (isOnlinePlayer && expired && !clockRuntime.settleRequested) {
       clockRuntime.settleRequested = true;
       clockApi('GET').catch(() => {}).finally(() => { clockRuntime.settleRequested = false; });
     }
@@ -180,12 +176,12 @@
   window.ChuheAppEvents.on('render', paintClock);
   setInterval(paintClock, 100);
   setInterval(() => {
-    if (roomId && !localMode && state?.clock?.started && !state?.result?.finished) {
+    if (roomId && myColor !== 'spectator' && !localMode && state?.clock?.started && !state?.result?.finished) {
       clockApi('GET').then(() => paintClock()).catch(() => {});
     }
   }, 5000);
   window.addEventListener('focus', () => {
-    if (roomId && !localMode && state?.clock?.configured) clockApi('GET').then(() => paintClock()).catch(() => {});
+    if (roomId && myColor !== 'spectator' && !localMode && state?.clock?.configured) clockApi('GET').then(() => paintClock()).catch(() => {});
   });
   clockRuntime.sync = clockApi;
   clockRuntime.format = fmt;

@@ -68,6 +68,7 @@
     renderUndo();
 
     if (localMode) {
+      if (connection) connection.innerHTML = myColor === "spectator" ? "<i></i> 棋譜回放" : "<i></i> 單機模式";
       scheduleAiMove();
       return;
     }

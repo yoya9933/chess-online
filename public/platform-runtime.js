@@ -45,66 +45,74 @@
     return data;
   }
 
-  function ensurePanel() {
-    let panel = document.querySelector('#adjudication-panel');
-    if (panel) return panel;
-    const actions = document.querySelector('.actions');
-    if (!actions) return null;
-    panel = document.createElement('section');
-    panel.id = 'adjudication-panel';
-    panel.className = 'platform-panel adjudication-panel';
-    panel.setAttribute('aria-live', 'polite');
-    panel.innerHTML = `
-      <p class="side-section-title">棋局裁決</p>
-      <div class="platform-button-row">
-        <button id="draw-request" class="text-button" type="button">提議和棋</button>
-        <button id="resign-game" class="text-button danger" type="button">認輸</button>
-      </div>
-      <div id="draw-response" class="platform-request hidden">
-        <span id="draw-message">對方提議和棋</span>
-        <div class="platform-button-row">
-          <button id="draw-accept" class="secondary" type="button">同意和棋</button>
-          <button id="draw-reject" class="secondary" type="button">繼續對局</button>
-        </div>
-      </div>`;
-    actions.parentNode.insertBefore(panel, actions);
-    panel.querySelector('#draw-request').addEventListener('click', async () => {
-      try { await api('request-draw'); toast('和棋請求已送出'); } catch (error) { toast(error.message); }
-    });
-    panel.querySelector('#resign-game').addEventListener('click', async () => {
-      if (!confirm('確定要認輸並結束這盤棋嗎？')) return;
-      try { await api('resign'); } catch (error) { toast(error.message); }
-    });
-    panel.querySelector('#draw-accept').addEventListener('click', async () => {
-      try { await api('respond-draw', { accept: true }); } catch (error) { toast(error.message); }
-    });
-    panel.querySelector('#draw-reject').addEventListener('click', async () => {
-      try { await api('respond-draw', { accept: false }); toast('已拒絕和棋，繼續對局'); } catch (error) { toast(error.message); }
-    });
-    return panel;
+  const response = $('#draw-response');
+  const finish = $('#finish-panel');
+  let previousOffer = null;
+  let resultShown = false;
+
+  async function submit(action, extra, message) {
+    try {
+      await api(action, extra);
+      if (message) toast(message);
+    } catch (error) { toast(error.message); }
   }
 
+  $('#draw-request').onclick = () => submit('request-draw', {}, '和棋請求已送出');
+  $('#resign-game').onclick = () => {
+    if (confirm('確定要認輸並結束這盤棋嗎？')) submit('resign');
+  };
+  $('#draw-accept').onclick = () => submit('respond-draw', { accept: true });
+  $('#draw-reject').onclick = () => submit('respond-draw', { accept: false }, '已拒絕和棋，繼續對局');
+  response.oncancel = event => {
+    event.preventDefault();
+    $('#draw-reject').click();
+  };
+  $('#view-board').onclick = () => finish.close();
+  $('#play-again').onclick = () => {
+    finish.close();
+    $('#restart').click();
+  };
+
   function renderAdjudication() {
-    const panel = ensurePanel();
-    if (!panel) return;
-    const isPlayer = !localMode && (myColor === 'red' || myColor === 'black');
-    panel.classList.toggle('hidden', !isPlayer);
-    if (!isPlayer) return;
-    const finished = Boolean(state?.result?.finished || state?.winner);
-    const requestBy = state?.drawRequestBy || null;
-    const mine = requestBy === myColor;
-    const response = panel.querySelector('#draw-response');
-    response.classList.toggle('hidden', !requestBy || mine || finished);
-    if (requestBy && !mine && !finished) panel.querySelector('#draw-message').textContent = `${colorName(requestBy)}提議和棋`;
-    const drawButton = panel.querySelector('#draw-request');
-    drawButton.disabled = finished || Boolean(requestBy) || players.filter((p) => p.color !== 'spectator').length < 2;
-    drawButton.textContent = mine ? '等待對方回覆…' : '提議和棋';
-    panel.querySelector('#resign-game').disabled = finished;
-    if (state?.result?.finished) {
-      const text = finishedText(state.result);
-      const status = document.querySelector('#status');
-      if (status) status.textContent = text;
-      document.title = `${text} · 楚河棋局`;
+    const player = myColor !== 'spectator';
+    const live = !sandboxActive && !replayActive && !setupActive;
+    const finished = Boolean(state.result?.finished || state.winner);
+    const online = live && player && !localMode && !finished;
+    const offer = state.drawRequestBy;
+    const incoming = online && offer && offer !== myColor;
+    $('#adjudication-panel').classList.toggle('hidden', !online || players.length < 2);
+    $('#draw-request').disabled = Boolean(offer);
+    $('#draw-label').textContent = offer === myColor ? '等待回覆' : '提議和棋';
+    if (incoming) {
+      $('#draw-message').textContent = colorName(offer) + '提議和棋';
+      if (!response.open) response.showModal();
+    } else if (response.open) response.close();
+
+    if (!live || (localMode && !player)) return;
+    if (previousOffer === myColor && !offer && !finished) toast('和棋請求未成立，繼續對局');
+    previousOffer = offer;
+    if (!finished) {
+      resultShown = false;
+      if (finish.open) finish.close();
+      return;
+    }
+
+    const winner = state.result?.winner || state.winner;
+    const title = winner === 'draw' || !winner ? '和棋' : colorName(winner) + '勝出';
+    const reason = state.result?.finished ? resultLabel(state.result)
+      : !state.board.flat().some(piece => piece?.c === state.turn && piece.t === 'K')
+        ? '將帥被吃' : inCheck(state.turn, state.board) ? '將死' : '無合法著法';
+    const text = finishedText(state.result) || title + ' · ' + reason;
+    $('#status').textContent = text;
+    document.title = text + ' · 楚河棋局';
+    $('#finish-title').textContent = title;
+    $('#finish-reason').textContent = reason;
+    $('#play-again').classList.toggle('hidden', !player);
+    if (!resultShown) {
+      if (state.result?.type === 'long-check') toast(reason);
+      else $('#toast').classList.remove('show');
+      resultShown = true;
+      finish.showModal();
     }
   }
 

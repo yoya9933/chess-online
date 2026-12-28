@@ -138,6 +138,7 @@ const socket = {
           action: event, roomId, token: playerToken, revision: stateRevision, accept: payload.accept
         });
         applyRemote(data);
+        if(event==="request-undo"&&undoRequestedBy===myColor)toast("悔棋請求已送出");
       } else if (event === "restart") {
         const data = await roomRequest("POST", {
           action: "restart", roomId, token: playerToken
@@ -203,16 +204,12 @@ function showMoveEffects(capture,winner,to,check=false){
     effect.className="capture-fx";effect.style.setProperty("--fx-x",blackView?8-to.x:to.x);effect.style.setProperty("--fx-y",blackView?9-to.y:to.y);
     boardEl.appendChild(effect);setTimeout(()=>effect.remove(),750);
   }
-  if(winner){
-    setTimeout(()=>{if(!state.winner)return;const effect=document.createElement("div");effect.className="mate-fx";effect.innerHTML="<span>將殺</span>";boardEl.appendChild(effect);setTimeout(()=>effect.remove(),1450)},capture?220:0);
-  }else if(check){
-    setTimeout(()=>{if(state.winner||!inCheck(state.turn,state.board))return;const effect=document.createElement("div");effect.className="check-fx";effect.innerHTML="<span>將軍</span>";boardEl.appendChild(effect);setTimeout(()=>effect.remove(),950)},capture?180:0);
-  }
+  if(check&&!winner)toast("將軍");
   window.ChuheAppEvents.emit('moveEffects', { capture, winner, to, check });
 }
 function updateSoundToggle(){
   const button=$("#sound-toggle");if(!button)return;
-  button.textContent=`音效：${soundEnabled?"開":"關"}`;
+  button.title=`音效：${soundEnabled?"開":"關"}`;
   button.setAttribute("aria-pressed",String(soundEnabled));
 }
 
@@ -351,7 +348,7 @@ function showGame(result){
   $("#lobby").classList.add("hidden");$("#game").classList.remove("hidden");
   $("#room-label").textContent=`房間代碼 · ${roomId}`;
   $("#game-title").textContent=state.variant==="jieqi"?"揭棋對局":"好友對局";
-  history.replaceState(null,"",`?room=${roomId}`);renderPlayers();render();renderUndo();
+  history.replaceState(null,"",`?room=${roomId}`);renderPlayers();render();renderUndo();renderSandbox();
   window.ChuheAppEvents.emit('showGame', result);
 }
 function startLocal(color,name,variant="standard"){
@@ -540,7 +537,14 @@ function jumpToReplay(index){
 }
 function exitReplay(){replayActive=false;state=cloneState(liveState||state);liveState=null;replayIndex=0;selected=null;lastMove=null;render();renderUndo();renderSandbox();scheduleAiMove()}
 function escapeHtml(v){const d=document.createElement("div");d.textContent=v;return d.innerHTML}
-function toast(msg){$("#toast").textContent=msg;$("#toast").classList.add("show");setTimeout(()=>$("#toast").classList.remove("show"),1800)}
+let toastTimer;
+function toast(msg){
+  const notice=$("#toast");
+  clearTimeout(toastTimer);
+  notice.textContent=msg;
+  notice.classList.add("show");
+  toastTimer=setTimeout(()=>notice.classList.remove("show"),2200);
+}
 
 socket.on("connect",()=>{$("#connection").classList.add("online");$("#connection").innerHTML="<i></i> 已連線"});
 socket.on("disconnect",()=>{$("#connection").classList.remove("online");$("#connection").innerHTML="<i></i> 重新連線中"});

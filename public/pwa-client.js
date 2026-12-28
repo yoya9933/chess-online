@@ -72,7 +72,10 @@
         console.warn('PWA registration failed', error);
       }
     });
+    // The first install may claim a tab during an active match.
+    let controlled = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!controlled) { controlled = true; return; }
       if (refreshing) return;
       refreshing = true;
       location.reload();
