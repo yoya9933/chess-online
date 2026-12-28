@@ -415,35 +415,43 @@ function localUndoIndex(history, color){
 }
 function undoBlockReason(){
   if(myColor==="spectator")return "觀戰者不能悔棋";
-  if(sandboxActive)return "沙盤請用「上一步」，不影響正式棋局";
+  if(sandboxActive)return "沙盤推演請用「上一步」";
   if(replayActive)return "回放請用「上一步」查看棋譜";
   if(setupActive)return "請先結束棋局設定";
   if(localMode)return localUndoIndex(state.history||[],myColor)<0?"你還沒走棋":"";
   if(movePending)return "正在同步棋步";
   if(state.winner||state.result?.finished)return "對局已結束，無法悔棋";
-  if(state.variant==="jieqi")return "暗子揭曉後無法保密，線上揭棋不開放悔棋";
+  if(state.variant==="jieqi")return "為保護暗子，線上揭棋不開放悔棋";
   if(state.drawRequestBy)return "請先處理和棋請求";
   if(players.length<2)return "請等待對手加入";
   if((state.history?.length||0)<2)return "開局尚無棋步可撤回";
   return "";
 }
 function renderUndo(){
-  const request=$("#undo-request"), panel=$("#undo-panel"), response=$("#undo-response");
+  const request=$("#undo-request"), panel=$("#undo-panel"), waiting=$("#undo-waiting");
   const reason=undoBlockReason(), pending=!reason&&Boolean(undoRequestedBy);
   const mine=undoRequestedBy===myColor;
   const side=state.turn==="red"?"黑方":"紅方";
   const target=side+"上一手";
   const clock=state.clock?.configured?"等待時繼續計時，悔棋不退還用時。":"";
-  const hint=reason||(localMode?"退回你上一手之前，連同電腦回應一起撤回。":
+  const hint=reason||(localMode?"撤回你的上一手與電腦回應。":
     pending?"繼續走棋會取消請求。"+clock:"需對手同意，只撤回"+target+"。"+clock);
-  request.textContent=undoBusy?"處理中…":localMode?"悔棋":pending?(mine?"等待對方回覆":"請回覆悔棋"):"請求悔棋";
+  $("#undo-label").textContent=undoBusy?"處理中…":localMode?"悔棋":pending?(mine?"等待對方回覆":"請回覆悔棋"):"請求悔棋";
   request.disabled=Boolean(reason||pending||undoBusy);
   request.title=hint;
   $("#undo-help").textContent=pending?"":hint;
-  panel.classList.toggle("hidden",!pending);
-  response.classList.toggle("hidden",!pending||mine);
-  $("#undo-accept").disabled=$("#undo-reject").disabled=!pending||mine||undoBusy;
-  if(pending)$("#undo-message").textContent=(mine?"已請求撤回"+target+"，等待對方回覆。":"對方希望撤回"+target+"，是否同意？")+hint;
+  waiting.classList.toggle("hidden",!pending||!mine);
+  if(pending&&mine)$("#undo-waiting-detail").textContent="已請求撤回"+target+"。"+hint;
+
+  const incoming=pending&&!mine&&!undoBusy;
+  $("#undo-accept").disabled=$("#undo-reject").disabled=!incoming;
+  if(incoming){
+    $("#undo-message").textContent="對方想撤回"+target;
+    $("#undo-detail").textContent=hint;
+    if(!panel.open)panel.showModal();
+  }else if(panel.open){
+    panel.close();
+  }
 }
 function focusRestoredMove(from){
   if(!from)return;
@@ -564,7 +572,7 @@ socket.on("moved",data=>{
       priorRequest===myColor?"對方拒絕悔棋":"已拒絕悔棋");
   }
 });
-socket.on("restarted",()=>{sandboxActive=false;replayActive=false;liveState=null;lastMove=null;state=initialState();selected=null;render();renderSandbox()});
+socket.on("restarted",()=>{undoRequestedBy=null;sandboxActive=false;replayActive=false;liveState=null;lastMove=null;state=initialState();selected=null;render();renderSandbox()});
 function updateEntryMode(){
   const mode=document.querySelector('input[name="game-mode"]:checked')?.value||"online",roomField=$("#room"),roomEntry=document.querySelector(".room-entry"),submit=$("#join-submit"),help=$("#room-help");
   roomEntry.classList.toggle("hidden",mode==="solo");roomField.required=mode==="watch";
@@ -587,6 +595,10 @@ $("#restart").onclick=()=>{if(localMode){state=initialState(state.variant||"stan
 $("#undo-request").onclick=()=>handleUndo();
 $("#undo-accept").onclick=()=>handleUndo(true);
 $("#undo-reject").onclick=()=>handleUndo(false);
+$("#undo-panel").oncancel=event=>{
+  event.preventDefault();
+  handleUndo(false);
+};
 $("#choose-red").onclick=()=>changeSide("red");
 $("#choose-black").onclick=()=>changeSide("black");
 $("#sandbox-enter").onclick=enterSandbox;

@@ -86,3 +86,20 @@ test('單機終局可悔，回放、沙盤、擺棋與觀戰都不改動棋局',
   assert.equal(g.run('state.winner'), null);
   assert.equal(g.run('state.history.length'), 1);
 });
+
+test('只有收到請求才開啟悔棋彈窗，送出回覆、同步清除或終局時立即關閉', () => {
+  const g = game();
+  g.move(0,6,0,5);
+  const panel = g.run('$("#undo-panel")');
+  panel.open = false;
+  panel.showModal = () => { assert.equal(panel.open, false); panel.open = true; };
+  panel.close = () => { panel.open = false; };
+  g.run('localMode=false; players=[{color:"red"},{color:"black"}]; undoRequestedBy="red"; render()');
+  assert.equal(panel.open, false);
+  for (const change of ['undoBusy=true', 'undoRequestedBy=null', 'state.winner="red"']) {
+    g.run('undoBusy=false; undoRequestedBy="black"; render(); render()');
+    assert.equal(panel.open, true);
+    g.run(`${change}; render()`);
+    assert.equal(panel.open, false);
+  }
+});
