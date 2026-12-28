@@ -54,7 +54,7 @@
         clockRuntime.offsetReady = true;
         clockRuntime.lastRttMs = Math.max(0, receivedAt - sentAt);
       }
-      if (data.clock && state) state.clock = data.clock;
+      if (data.clock && state && data.revision >= stateRevision) state.clock = data.clock;
       if (data.result?.finished && state) {
         state.result = data.result;
         state.winner = data.result.winner || 'draw';
@@ -164,7 +164,7 @@
     const expired = Boolean(configured && clock?.started && !finished && ['red', 'black'].includes(clock.active) && activeRemaining <= 0);
     setExpiredLocally(expired, expired ? clock.active : null);
 
-    const locked = Boolean(state?.lastAction || (state?.history?.length || 0) > 1);
+    const locked = Boolean(state?.clock?.started || state?.lastAction || (state?.history?.length || 0) > 1);
     panel.querySelector('#clock-config').classList.toggle('hidden', locked);
     const syncText = Number.isFinite(clockRuntime.lastRttMs) ? ` · 同步 ${Math.round(clockRuntime.lastRttMs)}ms` : '';
     panel.querySelector('#clock-note').textContent = configured

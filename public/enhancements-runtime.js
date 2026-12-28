@@ -104,8 +104,6 @@
   const controls = {
     'join-room': [joinButton, '進入棋局中…'],
     restart: [document.querySelector('#restart'), '重新開局中…'],
-    'request-undo': [document.querySelector('#undo-request'), '送出請求中…'],
-    'respond-undo': [document.querySelector('#undo-accept'), '處理中…'],
     'custom-setup': [document.querySelector('#setup-save'), '套用中…'],
     move: [null, '同步中…'],
   };
@@ -249,6 +247,7 @@
       myColor = data.color;
       players = data.players || [];
       if (data.state) state = data.state;
+      undoRequestedBy = data.undoRequestedBy || null;
       selected = null;
       renderPlayers();
       render();

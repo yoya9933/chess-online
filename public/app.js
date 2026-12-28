@@ -71,6 +71,7 @@ async function roomRequest(method, payload) {
 }
 
 function applyRemote(data) {
+  if (data.revision < stateRevision) return;
   const previousColor = myColor;
   if(data.color&&data.color!==myColor){myColor=data.color;selected=null}
   const playersKey = JSON.stringify(data.players || []);
@@ -122,21 +123,21 @@ const socket = {
         clearInterval(pollTimer);
         pollTimer = setInterval(pollRoom, 1200);
       } else if (event === "move") {
+        movePending=true;
+        renderUndo();
         const data = await roomRequest("POST", {
           action: "move", roomId, token: playerToken, revision: stateRevision, state: payload.state
         });
+        if(data.revision<stateRevision)return;
         stateRevision = data.revision;
         state = data.state;
         undoRequestedBy = null;
         render();renderUndo();
-      } else if (event === "request-undo") {
-        const data = await roomRequest("POST", { action: "request-undo", roomId, token: playerToken });
-        stateRevision = data.revision;
-        socketHandlers.moved?.(data);
-      } else if (event === "respond-undo") {
-        const data = await roomRequest("POST", { action: "respond-undo", roomId, token: playerToken, accept: payload.accept });
-        stateRevision = data.revision;
-        socketHandlers.moved?.(data);
+      } else if (event === "request-undo" || event === "respond-undo") {
+        const data = await roomRequest("POST", {
+          action: event, roomId, token: playerToken, revision: stateRevision, accept: payload.accept
+        });
+        applyRemote(data);
       } else if (event === "restart") {
         const data = await roomRequest("POST", {
           action: "restart", roomId, token: playerToken
@@ -155,9 +156,10 @@ const socket = {
     } catch (error) {
       toast(error.message);
       if (event === "move") stateRevision = -1;
-      await pollRoom();
+      await (window.xiangqiPerformance?.forceSync?.() ?? pollRoom());
       if (callback) callback({ error: error.message });
     } finally {
+      if(event==='move'){movePending=false;renderUndo()}
       window.ChuheAppEvents.emit('socketEmitFinish', { event, payload });
     }
   }
@@ -167,7 +169,7 @@ const boardEl = $("#board");
 let myColor = "spectator", roomId = "", selected = null, players = [];
 let state = initialState();
 let lastMove = null;
-let undoRequestedBy = null;
+let undoRequestedBy = null, undoBusy = false, movePending = false, aiTimer;
 let sandboxActive = false, liveState = null, sandboxHistory = [], sandboxIndex = 0;
 let replayActive = false, replayIndex = 0;
 let localMode = false, aiThinking = false;
@@ -230,7 +232,7 @@ function initialState(variant="standard"){
 }
 function cloneBoard(b){return b.map(r=>r.map(p=>p?{...p}:null))}
 function cloneState(value){return JSON.parse(JSON.stringify(value))}
-function positionSnapshot(value){return {board:cloneBoard(value.board),turn:value.turn,winner:value.winner||null,lastAction:value.lastAction?cloneState(value.lastAction):null,variant:value.variant||"standard"}}
+function positionSnapshot(value){return {board:cloneBoard(value.board),turn:value.turn,winner:value.winner||null,lastAction:value.lastAction?cloneState(value.lastAction):null,variant:value.variant||"standard",captures:cloneState(value.captures||{red:[],black:[]})}}
 const redNumbers=["","一","二","三","四","五","六","七","八","九"];
 const blackNumbers=["","１","２","３","４","５","６","７","８","９"];
 function notationNumber(color,value){return (color==="red"?redNumbers:blackNumbers)[value]}
@@ -273,7 +275,7 @@ function detectMove(previous,next){
 function render(){
   const animatedMove=lastMove;lastMove=null;
   const displayedMove=state.lastAction||animatedMove;
-  const checkedColor=!setupActive&&!state.winner&&inCheck(state.turn,state.board)?state.turn:null;
+  const checkedColor=window.ChuheAI&&!setupActive&&!state.winner&&inCheck(state.turn,state.board)?state.turn:null;
   const blackView=myColor==="black",viewDirection=blackView?-1:1;
   boardEl.classList.toggle("black-view",blackView);
   boardEl.ariaLabel=`中國象棋棋盤，${blackView?"黑":"紅"}方視角`;
@@ -298,6 +300,7 @@ function render(){
   const colorName=state.turn==="red"?"紅方":"黑方";
   $("#status").textContent=setupActive?"自訂棋局 · 選擇棋子後點擊棋盤放置":replayActive?`棋譜回放 · 第 ${replayIndex}/${Math.max(0,(liveState?.history?.length||1)-1)} 手`:sandboxActive?`沙盤推演 · ${colorName}試走`:state.winner?`${state.winner==="red"?"紅方":"黑方"}勝出`:(aiThinking?"電腦思考中…":!localMode&&players.length<2?"等待棋友加入…":inCheck(state.turn,state.board)?`${colorName}被將軍`:`${colorName}行棋`);
   renderReplay();
+  renderUndo();
   window.ChuheAppEvents.emit('renderCaptured');
   window.ChuheAppEvents.emit('render');
 }
@@ -331,7 +334,7 @@ function clickCell(y,x,isTarget){
   }
   if(replayActive)return;
   const activeColor = sandboxActive ? state.turn : myColor === "local" ? state.turn : myColor;
-  if(aiThinking||state.winner||activeColor!==state.turn||(!sandboxActive&&!localMode&&players.filter(p=>p.color!=="spectator").length<2))return;
+  if(undoBusy||aiThinking||state.winner||activeColor!==state.turn||(!sandboxActive&&!localMode&&players.filter(p=>p.color!=="spectator").length<2))return;
   const p=state.board[y][x];
   if(selected&&isTarget){
     const from={...selected},to={y,x};
@@ -358,10 +361,11 @@ function startLocal(color,name,variant="standard"){
   window.ChuheAppEvents.emit('startLocal', { color, name, variant });
 }
 function scheduleAiMove(effectDelay=0){
+  clearTimeout(aiTimer);
   if(!localMode||sandboxActive||replayActive||setupActive||state.winner||state.turn===myColor)return;
-  setTimeout(()=>{
+  aiTimer=setTimeout(()=>{
     if(!localMode||sandboxActive||replayActive||setupActive||state.winner||state.turn===myColor)return;
-    aiThinking=true;render();setTimeout(makeAiMove,500);
+    aiThinking=true;render();aiTimer=setTimeout(makeAiMove,500);
   },effectDelay);
 }
 function makeAiMove(){
@@ -402,16 +406,76 @@ async function changeSide(color){
     myColor=data.color;players=data.players||players;stateRevision=Number.isFinite(data.revision)?data.revision:stateRevision;lastPlayers=JSON.stringify(players);selected=null;renderPlayers();toast(data.swapped?"雙方已交換陣營":`已切換為${myColor==="red"?"紅方":"黑方"}`);
   }catch(error){toast(error.message||"換邊失敗");await pollRoom()}
 }
+// Each entry is the position AFTER its move. Keep the AI opening when playing black.
+function localUndoIndex(history, color){
+  for(let i=history.length-2;i>=0;i--){
+    if(history[i].position.turn===color)return i;
+  }
+  return -1;
+}
+function undoBlockReason(){
+  if(myColor==="spectator")return "觀戰者不能悔棋";
+  if(sandboxActive)return "沙盤請用「上一步」，不影響正式棋局";
+  if(replayActive)return "回放請用「上一步」查看棋譜";
+  if(setupActive)return "請先結束棋局設定";
+  if(localMode)return localUndoIndex(state.history||[],myColor)<0?"你還沒走棋":"";
+  if(movePending)return "正在同步棋步";
+  if(state.winner||state.result?.finished)return "對局已結束，無法悔棋";
+  if(state.variant==="jieqi")return "暗子揭曉後無法保密，線上揭棋不開放悔棋";
+  if(state.drawRequestBy)return "請先處理和棋請求";
+  if(players.length<2)return "請等待對手加入";
+  if((state.history?.length||0)<2)return "開局尚無棋步可撤回";
+  return "";
+}
 function renderUndo(){
-  const panel=$("#undo-panel"),response=$("#undo-response"),request=$("#undo-request");
-  const isPlayer=!localMode&&(myColor==="red"||myColor==="black");
-  request.classList.toggle("hidden",!isPlayer);
-  request.disabled=sandboxActive||replayActive||setupActive||!isPlayer||Boolean(undoRequestedBy)||(state.history?.length||0)<=1||players.length<2;
-  if(!undoRequestedBy){panel.classList.add("hidden");return}
-  panel.classList.remove("hidden");
+  const request=$("#undo-request"), panel=$("#undo-panel"), response=$("#undo-response");
+  const reason=undoBlockReason(), pending=!reason&&Boolean(undoRequestedBy);
   const mine=undoRequestedBy===myColor;
-  $("#undo-message").textContent=mine?"已送出悔棋請求，等待對方回覆…":"對方希望撤回剛才的棋步，是否同意？";
-  response.classList.toggle("hidden",mine||!isPlayer);
+  const side=state.turn==="red"?"黑方":"紅方";
+  const target=side+"上一手";
+  const clock=state.clock?.configured?"等待時繼續計時，悔棋不退還用時。":"";
+  const hint=reason||(localMode?"退回你上一手之前，連同電腦回應一起撤回。":
+    pending?"繼續走棋會取消請求。"+clock:"需對手同意，只撤回"+target+"。"+clock);
+  request.textContent=undoBusy?"處理中…":localMode?"悔棋":pending?(mine?"等待對方回覆":"請回覆悔棋"):"請求悔棋";
+  request.disabled=Boolean(reason||pending||undoBusy);
+  request.title=hint;
+  $("#undo-help").textContent=pending?"":hint;
+  panel.classList.toggle("hidden",!pending);
+  response.classList.toggle("hidden",!pending||mine);
+  $("#undo-accept").disabled=$("#undo-reject").disabled=!pending||mine||undoBusy;
+  if(pending)$("#undo-message").textContent=(mine?"已請求撤回"+target+"，等待對方回覆。":"對方希望撤回"+target+"，是否同意？")+hint;
+}
+function focusRestoredMove(from){
+  if(!from)return;
+  const cell=boardEl.querySelector(`.cell[data-x="${from.x}"][data-y="${from.y}"]`);
+  if(cell){
+    boardEl.querySelectorAll(".cell[tabindex='0']").forEach(node=>node.tabIndex=-1);
+    cell.tabIndex=0;
+    cell.focus();
+  }
+}
+async function handleUndo(accept){
+  if(undoBusy||undoBlockReason())return;
+  if(localMode){
+    const index=localUndoIndex(state.history,myColor);
+    const from=state.history[index+1].position.lastAction.from;
+    clearTimeout(aiTimer);
+    aiThinking=false;
+    state={...cloneState(state.history[index].position),history:state.history.slice(0,index+1)};
+    selected=null;
+    lastMove=null;
+    render();
+    renderSideChoice();
+    focusRestoredMove(from);
+    toast("已退回你上一手之前，輪到你行棋");
+    return;
+  }
+  const responding=typeof accept==="boolean";
+  if(undoRequestedBy===myColor||Boolean(undoRequestedBy)!==responding)return;
+  undoBusy=true;
+  renderUndo();
+  try{await socket.emit(responding?"respond-undo":"request-undo",{accept})}
+  finally{undoBusy=false;renderUndo()}
 }
 function renderSandbox(){
   $("#sandbox-enter").classList.toggle("hidden",sandboxActive||replayActive||setupActive);
@@ -473,7 +537,33 @@ function toast(msg){$("#toast").textContent=msg;$("#toast").classList.add("show"
 socket.on("connect",()=>{$("#connection").classList.add("online");$("#connection").innerHTML="<i></i> 已連線"});
 socket.on("disconnect",()=>{$("#connection").classList.remove("online");$("#connection").innerHTML="<i></i> 重新連線中"});
 socket.on("players",p=>{players=p;renderPlayers()});
-socket.on("moved",data=>{const priorRequest=undoRequestedBy,base=(sandboxActive||replayActive)?(liveState||state):state,changed=JSON.stringify(base)!==JSON.stringify(data.state);undoRequestedBy=data.undoRequestedBy||null;if(sandboxActive||replayActive){liveState=cloneState(data.state);renderUndo();renderReplay();return}const forward=(data.state.history?.length||0)>(state.history?.length||0),remoteMove=forward?(detectMove(state,data.state)||data.state.lastAction):null;lastMove=remoteMove;state=data.state;selected=null;if(remoteMove)playMoveSound(remoteMove.capture);if(priorRequest===myColor&&!undoRequestedBy)toast(changed?"對方同意悔棋":"對方拒絕悔棋");const givesCheck=Boolean(remoteMove&&!state.winner&&inCheck(state.turn,state.board));render();if(remoteMove)showMoveEffects(remoteMove.capture,state.winner,remoteMove.to,givesCheck);renderUndo()});
+socket.on("moved",data=>{
+  const priorRequest=undoRequestedBy;
+  undoRequestedBy=data.undoRequestedBy||null;
+  if(sandboxActive||replayActive){
+    liveState=cloneState(data.state);
+    renderUndo();renderReplay();return;
+  }
+  const before=state.history?.length||0, after=data.state.history?.length||0;
+  const undone=!movePending&&after>0&&after<before;
+  const from=undone?state.history[after].position.lastAction?.from:null;
+  const remoteMove=after>before?(detectMove(state,data.state)||data.state.lastAction):null;
+  lastMove=remoteMove;
+  state=data.state;
+  selected=null;
+  if(remoteMove)playMoveSound(remoteMove.capture);
+  const givesCheck=Boolean(remoteMove&&!state.winner&&inCheck(state.turn,state.board));
+  render();
+  if(remoteMove)showMoveEffects(remoteMove.capture,state.winner,remoteMove.to,givesCheck);
+  if(undone){
+    renderSideChoice();
+    if(myColor!=="spectator")focusRestoredMove(from);
+    toast("已撤回上一手，輪到"+(state.turn==="red"?"紅方":"黑方")+"行棋");
+  }else if(priorRequest&&!undoRequestedBy){
+    toast(after!==before||state.winner||state.drawRequestBy?"悔棋請求已取消":
+      priorRequest===myColor?"對方拒絕悔棋":"已拒絕悔棋");
+  }
+});
 socket.on("restarted",()=>{sandboxActive=false;replayActive=false;liveState=null;lastMove=null;state=initialState();selected=null;render();renderSandbox()});
 function updateEntryMode(){
   const mode=document.querySelector('input[name="game-mode"]:checked')?.value||"online",roomField=$("#room"),roomEntry=document.querySelector(".room-entry"),submit=$("#join-submit"),help=$("#room-help");
@@ -494,9 +584,9 @@ $("#join-form").onsubmit=e=>{
 };
 $("#copy-link").onclick=async()=>{await navigator.clipboard.writeText(location.href);toast("邀請連結已複製")};
 $("#restart").onclick=()=>{if(localMode){state=initialState(state.variant||"standard");selected=null;lastMove=null;aiThinking=false;render();scheduleAiMove()}else socket.emit("restart")};
-$("#undo-request").onclick=()=>socket.emit("request-undo",{});
-$("#undo-accept").onclick=()=>socket.emit("respond-undo",{accept:true});
-$("#undo-reject").onclick=()=>socket.emit("respond-undo",{accept:false});
+$("#undo-request").onclick=()=>handleUndo();
+$("#undo-accept").onclick=()=>handleUndo(true);
+$("#undo-reject").onclick=()=>handleUndo(false);
 $("#choose-red").onclick=()=>changeSide("red");
 $("#choose-black").onclick=()=>changeSide("black");
 $("#sandbox-enter").onclick=enterSandbox;

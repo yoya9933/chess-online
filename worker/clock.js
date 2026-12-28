@@ -39,7 +39,7 @@ export function resetClockForRestart(clock) {
 
 async function writeState(db, room, state, bumpRevision = false) {
   const sql = bumpRevision
-    ? 'UPDATE rooms SET state = ?, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?'
+    ? 'UPDATE rooms SET state = ?, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?'
     : 'UPDATE rooms SET state = ?, updated_at = ? WHERE room_id = ? AND revision = ?';
   return db.prepare(sql).bind(JSON.stringify(state), Date.now(), room.room_id, room.revision).run();
 }
@@ -65,9 +65,9 @@ export async function beforeRoomMutationClock(request, env) {
   let body;
   try { body = await requestJson(request, env.__requestContext); } catch { return null; }
   const isMove = body.action === 'move';
-  const isUndoAccept = body.action === 'respond-undo' && Boolean(body.accept);
+  const isUndo = body.action === 'request-undo' || body.action === 'respond-undo';
   const isRestart = body.action === 'restart';
-  if (!isMove && !isUndoAccept && !isRestart) return null;
+  if (!isMove && !isUndo && !isRestart) return null;
   const roomId = cleanRoomId(body.roomId);
   const room = await getRoom(env.DB, roomId);
   if (!room) return null;
@@ -88,9 +88,6 @@ export async function beforeRoomMutationClock(request, env) {
   const context = { roomId, room };
   if (env.__requestContext) env.__requestContext.room = context;
   if (settled.timedOut) return { ...context, timedOut: settled.timedOut };
-  if (isUndoAccept && settled.state?.clock?.configured) {
-    return { ...context, timedOut: null, clock: settled.state.clock };
-  }
   return context;
 }
 
@@ -103,15 +100,6 @@ export async function afterRoomMutationClock(request, env, responseData, context
     const room = { room_id: cleanRoomId(responseData.roomId), state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
     const state = JSON.parse(room.state);
     state.clock = context.clock;
-    const result = await writeState(env.DB, room, state, false);
-    return Boolean(result.meta?.changes);
-  }
-
-  if (body.action === 'respond-undo' && Boolean(body.accept) && context?.clock) {
-    const room = { room_id: cleanRoomId(responseData.roomId), state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
-    const state = JSON.parse(room.state);
-    if (state.result?.finished || state.winner) return false;
-    state.clock = resumeClockAfterUndo(context.clock, state.turn, Date.now());
     const result = await writeState(env.DB, room, state, false);
     return Boolean(result.meta?.changes);
   }
@@ -148,7 +136,7 @@ export async function handleClock(request, env) {
   if (request.method === 'POST') {
     if (body.action !== 'configure') return Response.json({ error: '未知棋鐘操作' }, { status: 400 });
     const state = JSON.parse(room.state);
-    if (state.lastAction || (state.history?.length || 0) > 1) return Response.json({ error: '開局後不能修改棋鐘' }, { status: 409 });
+    if (state.clock?.started || state.lastAction || (state.history?.length || 0) > 1) return Response.json({ error: '開局後不能修改棋鐘' }, { status: 409 });
     const initialMs = Math.min(180 * 60_000, Math.max(60_000, Number(body.initialMs || 0)));
     const incrementMs = Math.min(60_000, Math.max(0, Number(body.incrementMs || 0)));
     state.clock = {

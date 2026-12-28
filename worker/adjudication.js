@@ -38,7 +38,7 @@ export async function afterRoomMutation(request, env, responseData) {
   const roomId = cleanRoomId(responseData.roomId || body.roomId);
   if (!roomId) return false;
 
-  if (action === 'restart' || action === 'custom-setup' || (action === 'respond-undo' && body.accept)) {
+  if (action === 'restart' || action === 'custom-setup') {
     await env.DB.prepare('DELETE FROM position_log WHERE room_id = ?').bind(roomId).run();
     return false;
   }
@@ -110,7 +110,7 @@ export async function handleAdjudication(request, env) {
   }
 
   const result = await env.DB.prepare(
-    'UPDATE rooms SET state = ?, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?'
+    'UPDATE rooms SET state = ?, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?'
   ).bind(JSON.stringify(state), Date.now(), roomId, room.revision).run();
   if (!result.meta?.changes) return Response.json({ error: '棋局已更新，請重新同步' }, { status: 409 });
   return Response.json({ ok: true, roomId, finished: Boolean(state.result?.finished) }, {
