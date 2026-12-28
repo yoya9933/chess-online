@@ -428,7 +428,7 @@ function undoBlockReason(){
   return "";
 }
 function renderUndo(){
-  const request=$("#undo-request"), panel=$("#undo-panel"), response=$("#undo-response");
+  const request=$("#undo-request"), panel=$("#undo-panel"), waiting=$("#undo-waiting");
   const reason=undoBlockReason(), pending=!reason&&Boolean(undoRequestedBy);
   const mine=undoRequestedBy===myColor;
   const side=state.turn==="red"?"黑方":"紅方";
@@ -440,13 +440,17 @@ function renderUndo(){
   request.disabled=Boolean(reason||pending||undoBusy);
   request.title=hint;
   $("#undo-help").textContent=pending?"":hint;
-  panel.classList.toggle("hidden",!pending);
-  response.classList.toggle("hidden",!pending||mine);
-  $("#undo-accept").disabled=$("#undo-reject").disabled=!pending||mine||undoBusy;
-  panel.classList.toggle("waiting",pending&&mine);
-  if(pending){
-    $("#undo-message").textContent=mine?"等待對方回覆":"對方想撤回"+target;
-    $("#undo-detail").textContent=(mine?"已請求撤回"+target+"。":"")+hint;
+  waiting.classList.toggle("hidden",!pending||!mine);
+  if(pending&&mine)$("#undo-waiting-detail").textContent="已請求撤回"+target+"。"+hint;
+
+  const incoming=pending&&!mine&&!undoBusy;
+  $("#undo-accept").disabled=$("#undo-reject").disabled=!incoming;
+  if(incoming){
+    $("#undo-message").textContent="對方想撤回"+target;
+    $("#undo-detail").textContent=hint;
+    if(!panel.open)panel.showModal();
+  }else if(panel.open){
+    panel.close();
   }
 }
 function focusRestoredMove(from){
@@ -568,7 +572,7 @@ socket.on("moved",data=>{
       priorRequest===myColor?"對方拒絕悔棋":"已拒絕悔棋");
   }
 });
-socket.on("restarted",()=>{sandboxActive=false;replayActive=false;liveState=null;lastMove=null;state=initialState();selected=null;render();renderSandbox()});
+socket.on("restarted",()=>{undoRequestedBy=null;sandboxActive=false;replayActive=false;liveState=null;lastMove=null;state=initialState();selected=null;render();renderSandbox()});
 function updateEntryMode(){
   const mode=document.querySelector('input[name="game-mode"]:checked')?.value||"online",roomField=$("#room"),roomEntry=document.querySelector(".room-entry"),submit=$("#join-submit"),help=$("#room-help");
   roomEntry.classList.toggle("hidden",mode==="solo");roomField.required=mode==="watch";
@@ -591,6 +595,10 @@ $("#restart").onclick=()=>{if(localMode){state=initialState(state.variant||"stan
 $("#undo-request").onclick=()=>handleUndo();
 $("#undo-accept").onclick=()=>handleUndo(true);
 $("#undo-reject").onclick=()=>handleUndo(false);
+$("#undo-panel").oncancel=event=>{
+  event.preventDefault();
+  handleUndo(false);
+};
 $("#choose-red").onclick=()=>changeSide("red");
 $("#choose-black").onclick=()=>changeSide("black");
 $("#sandbox-enter").onclick=enterSandbox;
