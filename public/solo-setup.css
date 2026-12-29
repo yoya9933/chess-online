@@ -1,14 +1,13 @@
 /* v1.14.8 — Solo Setup UI Polish */
-.join-card>label:has(#name),
+.join-card>.player-name-label,
 .join-card #room-field,
 .join-card>.ai-difficulty-wrap{
   position:relative;
   display:block;
-  margin:16px 0;
-  color:#86aeb3;
-  font-size:11px;
-  font-weight:700;
-  letter-spacing:.08em;
+  margin:16px 0 0;
+  color:#d8eff2;
+  font:var(--label);
+  letter-spacing:.04em;
 }
 .join-card>label:has(#name) input,
 .join-card #room-field input,
@@ -41,7 +40,8 @@
 }
 .join-card>label:has(#name) input::placeholder,
 .join-card #room-field input::placeholder{
-  color:#536f74;
+  color:#819da3;
+  font-weight:400;
   opacity:1;
 }
 .join-card #name{text-transform:none}

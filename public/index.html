@@ -41,31 +41,49 @@
         <div class="intro-features" aria-label="平台特色"><span>免註冊</span><span>即時同步</span><span>跨裝置對戰</span></div>
       </div>
       <form id="join-form" class="join-card">
-        <p class="seal">弈</p>
+        <p class="seal" aria-hidden="true">弈</p>
         <h2>選擇對局</h2>
         <fieldset class="mode-choice entry-modes">
-          <legend>你想怎麼下？</legend>
-          <label><input type="radio" name="game-mode" value="online" checked><span><b>和朋友下棋</b><small>建立房間或輸入代碼加入</small></span></label>
-          <label><input type="radio" name="game-mode" value="solo"><span><b>與電腦練習</b><small>單機對弈，不需房間</small></span></label>
-          <label><input type="radio" name="game-mode" value="watch"><span><b>觀戰</b><small>輸入棋友分享的房間代碼</small></span></label>
+          <legend class="sr-only">你想怎麼下？</legend>
+          <label>
+            <input class="sr-only" type="radio" name="game-mode" value="online" checked>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 4 5.5"/></svg>
+            <b>和朋友下棋</b><small>開房或加入</small>
+          </label>
+          <label>
+            <input class="sr-only" type="radio" name="game-mode" value="solo">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>
+            <b>與電腦練習</b><small>單機對弈</small>
+          </label>
+          <label>
+            <input class="sr-only" type="radio" name="game-mode" value="watch">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+            <b>觀戰</b><small>輸入代碼旁觀</small>
+          </label>
         </fieldset>
-        <label class="player-name-label">棋手稱呼 <span>必填，會顯示在棋手名單</span><input id="name" maxlength="16" value="棋友" autocomplete="nickname" required></label>
+        <label class="player-name-label">
+          棋手稱呼 <span>必填，會顯示在棋手名單</span>
+          <input id="name" maxlength="16" value="棋友" autocomplete="nickname" required>
+        </label>
         <div class="room-entry">
-          <label id="room-field">房間代碼<input id="room" maxlength="6" placeholder="留空建立新房，輸入代碼即可加入" autocomplete="off"></label>
-          <small id="room-help">不填會建立新房；輸入房間代碼可加入棋友的對局。</small>
+          <label id="room-field">房間代碼<input id="room" maxlength="6" placeholder="例如 A1B2C3" aria-describedby="room-help" autocomplete="off"></label>
+          <small id="room-help">留空建立新房，輸入代碼即可加入</small>
         </div>
         <details class="advanced-settings">
-          <summary>進階設定：棋局規則與陣營</summary>
+          <summary>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+            進階設定 <span>棋局規則與陣營</span>
+          </summary>
           <fieldset class="mode-choice variant-choice">
             <legend>棋局規則</legend>
-            <label><input type="radio" name="game-variant" value="standard" checked>標準象棋</label>
-            <label><input type="radio" name="game-variant" value="jieqi">揭棋</label>
+            <label><input class="sr-only" type="radio" name="game-variant" value="standard" checked>標準象棋</label>
+            <label><input class="sr-only" type="radio" name="game-variant" value="jieqi">揭棋</label>
             <small>揭棋的棋子開局時蓋住身份，吃子後才翻開。</small>
           </fieldset>
           <fieldset class="color-choice">
             <legend>選擇陣營</legend>
-            <label><input type="radio" name="preferred-color" value="red" checked><span class="color-disc red">帥</span>紅方</label>
-            <label><input type="radio" name="preferred-color" value="black"><span class="color-disc black">將</span>黑方</label>
+            <label><input class="sr-only" type="radio" name="preferred-color" value="red" checked><span class="color-disc red">帥</span>紅方</label>
+            <label><input class="sr-only" type="radio" name="preferred-color" value="black"><span class="color-disc black">將</span>黑方</label>
           </fieldset>
         </details>
         <button id="join-submit" type="submit">建立或加入房間 <span>→</span></button>

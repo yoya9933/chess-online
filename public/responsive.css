@@ -6,19 +6,90 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
 
 .lobby>.intro{grid-column:1;grid-row:1}
 .lobby>.join-card{grid-column:2;grid-row:1}
-.entry-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.entry-modes label{display:flex!important;align-items:flex-start;gap:6px;margin:0!important;padding:10px 7px!important}
-.entry-modes label>span{display:grid;gap:4px}
-.entry-modes label b{color:#e4f7f8;font-size:12px;letter-spacing:0;line-height:1.45}
-.entry-modes label small,.player-name-label span{color:#8ca5aa;font-size:10px;font-weight:400;letter-spacing:0;line-height:1.45}
-.player-name-label span{margin-left:5px}
-.room-entry #room-field{margin-bottom:5px}
-.room-entry #room-help{display:block;color:#8ca5aa;font-size:11px;line-height:1.5}
-.advanced-settings{margin:14px 0;color:#bad3d5}
-.advanced-settings summary{padding:10px 0;color:#74dce4;font-size:12px;cursor:pointer}
-.advanced-settings fieldset{margin:8px 0}
-.advanced-settings fieldset>small{display:block;margin-top:8px;color:#8ca5aa;line-height:1.6}
-#join-submit{width:100%;min-height:48px;margin-top:4px}
+@media (min-width:901px){
+  .lobby{grid-template-columns:minmax(0,1fr) clamp(404px,37vw,520px);gap:5vw;padding:32px 1vw}
+  .intro{container-type:inline-size}
+  .intro h1{font-size:min(11.8cqi,82px)}
+  .intro>p:last-of-type{text-wrap:balance;line-height:1.8}
+}
+.join-card{padding:28px;container-type:inline-size}
+.join-card h2{margin:0 0 22px;font-size:30px;line-height:1.35;letter-spacing:.05em}
+.join-card .seal{
+  top:28px;right:28px;margin:0;padding:0;width:40px;height:40px;
+  display:grid;place-items:center;font-size:21px;border-color:currentColor;color:var(--jade);
+}
+.join-card svg{
+  width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.75;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.join-card small,.player-name-label span,.advanced-settings summary span{
+  margin:0;text-align:left;color:var(--muted);font:400 12px/1.5 "Noto Sans TC",sans-serif;
+  letter-spacing:0;text-wrap:balance;
+}
+.join-card fieldset{min-width:0;margin:0;gap:10px}
+.join-card fieldset label{
+  position:relative;min-width:0;text-align:left;color:#deeff2;
+  font:var(--label);border:var(--line);background:#08151c;
+  transition:border-color .16s,background-color .16s,box-shadow .16s;
+}
+.join-card fieldset label:hover,.advanced-settings summary:hover{background:#102932;border-color:#46818a}
+.join-card fieldset label:has(:checked){
+  border-color:var(--jade);background:#103239;box-shadow:0 0 14px #46e5d51c;
+}
+.join-card fieldset label:has(:checked)::after{
+  content:"";position:absolute;right:14px;top:16px;width:5px;height:10px;
+  border:solid var(--jade);border-width:0 2px 2px 0;transform:rotate(45deg);
+}
+.join-card fieldset label:has(:focus-visible),.advanced-settings summary:focus-visible{
+  outline:2px solid #affff3;outline-offset:2px;
+}
+.entry-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.entry-modes label{display:grid;align-content:start;gap:3px;padding:14px}
+.entry-modes svg{margin-bottom:7px;color:var(--muted)}
+.entry-modes label:has(:checked) svg,.advanced-settings svg{color:var(--jade)}
+.entry-modes b{font-size:16px;line-height:1.4;text-wrap:balance}
+.entry-modes small{font-size:13px}
+.join-card .player-name-label{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:8px}
+.player-name-label span{text-align:right}
+.player-name-label input{grid-column:1/-1;min-width:0}
+.room-entry #room-help{margin-top:5px}
+.advanced-settings{margin:16px 0;border:var(--line);border-radius:var(--radius);background:#0c2029}
+.advanced-settings summary{
+  display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 14px;
+  font:var(--label);border-radius:inherit;cursor:pointer;list-style:none;
+}
+.advanced-settings summary::-webkit-details-marker{display:none}
+.advanced-settings summary svg{width:18px;height:18px}
+.advanced-settings summary::after{
+  content:"";width:7px;height:7px;margin:-3px 3px 0 auto;color:var(--jade);
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);
+  transition:transform .18s ease;
+}
+.advanced-settings[open] summary::after{transform:translateY(3px) rotate(225deg)}
+.advanced-settings[open] summary{border-bottom:var(--line);border-radius:var(--radius) var(--radius) 0 0}
+.advanced-settings fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:14px}
+.advanced-settings legend{padding:0;font:var(--label);color:var(--muted)}
+.advanced-settings fieldset label{display:flex;align-items:center;gap:8px;padding:6px 12px;min-height:var(--touch)}
+.advanced-settings fieldset small{grid-column:1/-1}
+.advanced-settings .color-disc{width:26px;height:26px;font-size:15px;border-width:1px}
+.advanced-settings .red{color:#ffaba4}
+#lobby #join-submit{min-height:48px;margin:0;font-size:15px;font-weight:700;gap:10px}
+#lobby #recent-games{margin:10px 0 0}
+@container (max-width:400px){
+  .join-card fieldset{gap:7px}
+  .entry-modes label{padding:12px 9px}
+  .entry-modes b{font-size:14px}
+  .entry-modes small{font-size:12px}
+}
+@container (max-width:298px){
+  .entry-modes{grid-template-columns:1fr}
+  .entry-modes label{grid-template-columns:32px 1fr;align-items:center;padding:8px 12px}
+  .entry-modes svg{grid-row:span 2;margin:0}
+  .advanced-settings fieldset{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  .join-card fieldset label,.advanced-settings summary::after{transition:none}
+}
 .sandbox-toolbar #sandbox-help{display:block;margin:6px 0 10px;color:#8ca5aa;font-size:11px;text-align:center}
 
 @media (max-width:900px){
@@ -34,7 +105,7 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .lobby::before{left:0!important;right:0!important;width:100%!important;max-width:100%!important;overflow:hidden;white-space:nowrap;font-size:clamp(24px,8vw,36px)!important}
   .intro h1{font-size:clamp(34px,10vw,56px);margin:14px 0 20px}
   .intro>p{line-height:1.75}
-  .join-card{width:min(100%,560px);justify-self:center;padding:38px 28px 30px}
+  .join-card{width:min(100%,560px);justify-self:center}
 
   .game{display:flex;flex-direction:column;gap:18px;padding:18px 0 max(24px,env(safe-area-inset-bottom))}
   .board-area{order:1;width:100%;min-width:0}
@@ -65,15 +136,9 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
   .intro h1{max-width:100%;overflow-wrap:anywhere;font-size:clamp(30px,10.5vw,42px)!important}
   .intro>p,.intro-features{max-width:100%}
   .intro-features{flex-wrap:wrap}
-  .join-card{width:100%!important;padding:32px 18px 26px!important}
-  .join-card h2{font-size:29px}
-  .join-card .seal{right:18px;top:12px;font-size:20px}
-  .mode-choice,.color-choice{gap:6px}
-  .mode-choice label,.color-choice label{padding:10px 7px;font-size:11px}
-  .entry-modes{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px}
-  .entry-modes label{align-items:flex-start;gap:4px;padding:9px 5px!important}
-  .entry-modes label b{font-size:11px}
-  .entry-modes label small{font-size:9px;line-height:1.35}
+  .join-card{width:100%;padding:20px 16px}
+  .join-card h2{font-size:25px;margin-bottom:18px}
+  .join-card .seal{right:18px;top:20px;width:34px;height:34px;font-size:18px}
 
   .game{width:100%;gap:14px!important;padding-top:12px}
   .game-info h2{font-size:26px}
@@ -94,8 +159,6 @@ main,header,.lobby,.intro,.join-card,.game,.board-area,.game-info,.game-info>div
 }
 
 @media (max-width:380px){
-  .mode-choice,.color-choice{display:grid!important;grid-template-columns:1fr!important}
-  .entry-modes{grid-template-columns:repeat(3,minmax(0,1fr))!important}
   .game-info .side-tool-grid{grid-template-columns:1fr!important}
   .game-info .side-tool-grid #setup-enter{grid-column:auto!important}
   .game-info .in-game-color{grid-template-columns:1fr!important;row-gap:8px!important;min-height:0!important;padding:6px 0!important}
