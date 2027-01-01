@@ -21,7 +21,7 @@
 
   window.ChuheAppEvents.on('beforePoll', () => {
     if (!roomId || localMode || polling) return false;
-    const now = Date.now();
+    const now = performance.now();
     const minimumInterval = currentInterval();
     if (!forceNextPoll && now - lastNetworkPoll < minimumInterval) {
       skippedPolls += 1;
@@ -33,7 +33,10 @@
     return true;
   });
   window.ChuheAppEvents.on('pollSuccess', () => { completedPolls += 1; });
-  window.ChuheAppEvents.on('pollFinished', () => { polling = false; });
+  window.ChuheAppEvents.on('pollFinished', () => {
+    polling = false;
+    if (forceNextPoll) queueMicrotask(pollRoom);
+  });
   window.ChuheAppEvents.on('roomRequestSuccess', ({ method }) => {
     if (method === 'POST') forceNextPoll = true;
   });

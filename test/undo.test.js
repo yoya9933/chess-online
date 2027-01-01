@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { repeatedResult } from '../public/repetition.js';
 
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const engine = readFileSync(new URL('../public/ai-core.js', import.meta.url), 'utf8');
@@ -9,11 +10,12 @@ const engine = readFileSync(new URL('../public/ai-core.js', import.meta.url), 'u
 function game(color = 'red', variant = 'standard') {
   const nodes = new Map();
   function querySelector(id) {
-    if (!nodes.has(id)) nodes.set(id, { classList: { toggle() {} } });
+    if (!nodes.has(id)) nodes.set(id, { classList: { toggle() {} },
+      showModal() { this.open = true; }, close() { this.open = false; } });
     return nodes.get(id);
   }
   const context = createContext({
-    document: { querySelector }, localStorage: { getItem: () => 'a'.repeat(36) },
+    ChuheRepeatedResult: repeatedResult, document: { querySelector }, localStorage: { getItem: () => 'a'.repeat(36) },
     setTimeout: () => {}, clearTimeout: () => { context.cancelled = true; }, color, variant,
   });
   const run = code => runInContext(code, context);
@@ -29,7 +31,10 @@ function game(color = 'red', variant = 'standard') {
   return {
     run, context, button: querySelector('#undo-request'),
     move: (x,y,u,v) => run(`applyMove({x:${x},y:${y}},{x:${u},y:${v}})`),
-    undo: () => querySelector('#undo-request').onclick(),
+    undo: () => {
+      querySelector('#undo-request').onclick();
+      if (querySelector('#confirm-action').open) return querySelector('#confirm-accept').onclick();
+    },
   };
 }
 
@@ -102,4 +107,53 @@ test('只有收到請求才開啟悔棋彈窗，送出回覆、同步清除或�
     g.run(`${change}; render()`);
     assert.equal(panel.open, false);
   }
+});
+
+test('單機與線上採相同長捉標準，受保護的棋子不判長捉，悔棋移除終局', async () => {
+  for (const defended of [false, true]) {
+    const g = game();
+    g.run(`
+      state.board=Array.from({length:10},()=>Array(9).fill(null));
+      state.board[0][4]={t:"K",c:"black"};
+      state.board[9][5]={t:"K",c:"red"};
+      state.board[6][0]={t:"R",c:"red"};
+      state.board[2][1]={t:"H",c:"black"};
+    `);
+    if (defended) g.run('state.board[2][8]={t:"R",c:"black"}');
+    const cycle = [[0,6,1,6],[1,2,0,4],[1,6,0,6],[0,4,1,2]];
+    for (let i=0; i<9; i++) g.move(...cycle[i % 4]);
+    assert.equal(g.run('state.result.type'), defended ? 'repetition' : 'long-chase');
+    assert.equal(g.run('state.winner'), defended ? 'draw' : 'black');
+    await g.undo();
+    assert.equal(g.run('state.winner'), null);
+    assert.equal(g.run('state.result'), undefined);
+  }
+});
+
+test('AI Worker failure falls back once and late replies after undo are ignored', async () => {
+  const g = game();
+  g.move(0,6,0,5);
+  g.run(`
+    aiThinking=true;
+    const findNode=document.querySelector;
+    document.querySelector=id=>id==="#join-form"?null:findNode(id);
+    Worker=class {
+      constructor(){globalThis.worker=this}
+      postMessage(){}
+      terminate(){this.terminated=true}
+    };
+  `);
+  g.run(readFileSync(new URL('../public/ai-client.js', import.meta.url), 'utf8'));
+  g.run('ChuheAIClient.makeMove(); worker.onerror({preventDefault(){}})');
+  assert.equal(g.run('worker.terminated'), true);
+  assert.equal(g.run('ChuhePlatform.ai.lastDecision.source'), 'fallback');
+  assert.equal(g.run('state.history.length'), 3);
+  g.run('worker.onmessage({data:null})');
+  assert.equal(g.run('state.history.length'), 3);
+  g.move(2,6,2,5);
+  g.run('aiThinking=true;ChuheAIClient.makeMove()');
+  await g.undo();
+  assert.equal(g.run('worker.terminated'), true);
+  g.run('worker.onmessage({data:null})');
+  assert.equal(g.run('state.history.length'), 3);
 });

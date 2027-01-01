@@ -78,7 +78,7 @@
             <legend>棋局規則</legend>
             <label><input class="sr-only" type="radio" name="game-variant" value="standard" checked>標準象棋</label>
             <label><input class="sr-only" type="radio" name="game-variant" value="jieqi">揭棋</label>
-            <small>揭棋的棋子開局時蓋住身份，吃子後才翻開。</small>
+            <small>揭棋的暗子先按原位走法移動，走完第一步就翻開。</small>
           </fieldset>
           <fieldset class="color-choice">
             <legend>選擇陣營</legend>
@@ -193,6 +193,14 @@
               <button id="undo-reject" class="match-action" type="button">拒絕</button>
             </div>
           </dialog>
+        <dialog id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+          <h3 id="confirm-title"></h3>
+          <p id="confirm-detail"></p>
+          <div class="responses">
+            <button id="confirm-cancel" class="secondary" type="button" autofocus>取消</button>
+            <button id="confirm-accept" class="match-action" type="button">確定</button>
+          </div>
+        </dialog>
         <dialog id="draw-response" role="dialog" aria-modal="true" aria-labelledby="draw-message">
           <h3 id="draw-message">對方提議和棋</h3>
           <p>同意後，本局將以和棋結束。</p>
@@ -207,6 +215,7 @@
     </section>
   </main>
   <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="/repetition.js"></script>
   <script src="/app.js"></script>
   <script src="/ai-core.js"></script>
   <script src="/sandbox-gomoku-architecture.js?v=20260805-2350"></script>

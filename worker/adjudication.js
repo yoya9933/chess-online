@@ -1,78 +1,28 @@
-import { inCheck } from './rules.js';
-import { cleanRoomId, databaseUnavailable, getRoom, opposite, playerColor, requestJson, requestToken } from './shared.js';
+import { inCheck, legalMove } from './rules.js';
+import { repeatedResult } from '../public/repetition.js';
+import { settleRoomClock } from './clock.js';
+import { cleanRoomId, databaseUnavailable, getRoom, opposite, playerColor, rememberResult, requestJson, requestToken } from './shared.js';
 
+export { classifyRepetition, positionKey } from '../public/repetition.js';
 
-export function positionKey(state) {
-  const board = (state?.board || []).map((row) => row.map((piece) => {
-    if (!piece) return '.';
-    return `${piece.c[0]}${piece.t}${piece.h ? 'h' : 'o'}${piece.o || ''}`;
-  }).join(',')).join('/');
-  return `${state?.variant || 'standard'}|${state?.turn || 'red'}|${board}`;
-}
-
-export function classifyRepetition(entries) {
-  if (!Array.isArray(entries) || entries.length < 3) return null;
-  const last = entries[entries.length - 1];
-  const same = entries.filter((entry) => entry.position_key === last.position_key).slice(-3);
-  if (same.length < 3) return null;
-  const checkingSide = same[0].mover;
-  if (same.every((entry) => entry.mover === checkingSide && Number(entry.gives_check) === 1)) {
-    return { type: 'long-check', winner: opposite(checkingSide), loser: checkingSide };
+export function adjudicateMove(state, now) {
+  const { board, turn, variant } = state;
+  const check = inCheck(turn, board, variant);
+  let result;
+  if (state.winner) {
+    const king = board.flat().some(p => p?.c === turn && p.t === 'K');
+    const type = !king ? 'king-capture' : check ? 'checkmate' : 'no-legal-move';
+    result = { type, winner: state.winner, loser: turn };
+  } else {
+    result = repeatedResult(state.history, inCheck, legalMove);
   }
-  return { type: 'repetition', winner: null, loser: null };
-}
-
-async function setResultWithoutRevision(db, room, state, result) {
-  state.result = { finished: true, ...result, at: Date.now() };
-  state.drawRequestBy = null;
-  state.winner = result.winner || 'draw';
-  await db.prepare('UPDATE rooms SET state = ? WHERE room_id = ? AND revision = ?')
-    .bind(JSON.stringify(state), room.room_id, room.revision).run();
-}
-
-export async function afterRoomMutation(request, env, responseData) {
-  if (!env?.DB || request.method !== 'POST' || !responseData?.roomId) return false;
-  let body;
-  try { body = await requestJson(request, env.__requestContext); } catch { return false; }
-  const action = String(body.action || '');
-  const roomId = cleanRoomId(responseData.roomId || body.roomId);
-  if (!roomId) return false;
-
-  if (action === 'restart' || action === 'custom-setup') {
-    await env.DB.prepare('DELETE FROM position_log WHERE room_id = ?').bind(roomId).run();
-    return false;
+  if (result) {
+    state.result = { finished: true, ...result, at: now };
+    state.winner = result.winner || 'draw';
+    state.drawRequestBy = null;
+    state.history.at(-1).position.winner = state.winner;
   }
-  if (action !== 'move') return false;
-
-  const room = { room_id: roomId, state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
-  if (!room.state || !Number.isFinite(room.revision)) return false;
-  const state = JSON.parse(room.state);
-  const mover = opposite(state.turn);
-  const key = positionKey(state);
-  const givesCheck = inCheck(state.turn, state.board, state.variant || 'standard') ? 1 : 0;
-  await env.DB.prepare(`
-    INSERT OR REPLACE INTO position_log (room_id, revision, position_key, mover, gives_check, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).bind(roomId, Number(room.revision), key, mover, givesCheck, Date.now()).run();
-
-  if (state.result?.finished) return false;
-  if (state.winner && state.winner !== 'draw') {
-    const defendingKingExists = state.board.flat().some((piece) => piece?.c === state.turn && piece?.t === 'K');
-    const type = !defendingKingExists ? 'king-capture' : (givesCheck ? 'checkmate' : 'no-legal-move');
-    await setResultWithoutRevision(env.DB, room, state, { type, winner: state.winner, loser: opposite(state.winner) });
-    return true;
-  }
-
-  const recent = await env.DB.prepare(`
-    SELECT position_key, mover, gives_check
-    FROM position_log
-    WHERE room_id = ? AND position_key = ?
-    ORDER BY revision ASC
-  `).bind(roomId, key).all();
-  const classification = classifyRepetition(recent.results || []);
-  if (!classification) return false;
-  await setResultWithoutRevision(env.DB, room, state, classification);
-  return true;
+  return check;
 }
 
 export async function handleAdjudication(request, env) {
@@ -86,7 +36,9 @@ export async function handleAdjudication(request, env) {
   if (!room) return Response.json({ error: '找不到房間' }, { status: 404 });
   const color = playerColor(room, token);
   if (color === 'spectator') return Response.json({ error: '觀戰者不能裁決棋局' }, { status: 403 });
-  const state = JSON.parse(room.state);
+  if (body.revision !== undefined && body.revision !== room.revision) return Response.json({ error: '棋局已更新' }, { status: 409 });
+  const { state, changed, timedOut } = await settleRoomClock(env.DB, room, Date.now(), env.__requestContext);
+  if (timedOut && changed) return Response.json({ ok: true, roomId, revision: room.revision + 1, finished: true, timedOut });
   if (state.result?.finished || state.winner) return Response.json({ error: '棋局已結束' }, { status: 409 });
 
   if (action === 'resign') {
@@ -100,6 +52,7 @@ export async function handleAdjudication(request, env) {
   } else if (action === 'respond-draw') {
     if (!state.drawRequestBy) return Response.json({ error: '和棋請求已失效' }, { status: 409 });
     if (state.drawRequestBy === color) return Response.json({ error: '請等待對方回覆' }, { status: 403 });
+    if (typeof body.accept !== 'boolean') return Response.json({ error: '請選擇同意或拒絕' }, { status: 400 });
     if (body.accept) {
       state.winner = 'draw';
       state.result = { finished: true, type: 'draw-agreed', winner: null, loser: null, at: Date.now() };
@@ -113,7 +66,8 @@ export async function handleAdjudication(request, env) {
     'UPDATE rooms SET state = ?, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?'
   ).bind(JSON.stringify(state), Date.now(), roomId, room.revision).run();
   if (!result.meta?.changes) return Response.json({ error: '棋局已更新，請重新同步' }, { status: 409 });
-  return Response.json({ ok: true, roomId, finished: Boolean(state.result?.finished) }, {
+  rememberResult(env.__requestContext, room, state);
+  return Response.json({ ok: true, roomId, revision: room.revision + 1, finished: Boolean(state.result?.finished) }, {
     headers: { 'Cache-Control': 'no-store' },
   });
 }

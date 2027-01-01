@@ -177,6 +177,99 @@ try {
     assert.equal(drawn.state.clock.configured, true);
   }
 
+  console.log('[hardening] concurrent retries charge one increment and undo retracts it');
+  {
+    const { room, red, black } = await twoPlayerRoom('I');
+    const control = await clock(red, room, { action: 'configure', initialMs: 60_000, incrementMs: 5000 });
+    const move = { action: 'move', roomId: room, revision: control.revision,
+      from: { x:0, y:6 }, to: { x:0, y:5 } };
+    const retries = await Promise.all([1, 2].map(async () => {
+      const response = await server.fetch('/api/rooms', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Player-Token': red },
+        body: JSON.stringify(move),
+      });
+      await response.text();
+      return response.status;
+    }));
+    assert.deepEqual(retries.sort(), [200, 409]);
+    const current = await getRoom(red, room);
+    assert.equal(current.revision, control.revision + 1);
+    assert.equal(current.state.clock.redMs, 65_000);
+    assert.equal(current.state.history.length, 2);
+    await postRoom(red, { action: 'restart', roomId: room, revision: control.revision }, 409);
+    const pending = await postRoom(red, { action: 'request-undo', roomId: room, revision: current.revision });
+    const undone = await postRoom(black, { action: 'respond-undo', roomId: room, accept: true, revision: pending.revision });
+    assert.equal(undone.state.clock.redMs, 60_000);
+    assert.ok(undone.state.clock.blackMs < 60_000);
+    await request('/api/change-side', { method: 'POST', token: red, expected: 409, body: { roomId: room, color: 'black' } });
+  }
+
+  console.log('[hardening] an expired clock wins races with adjudication, moves and spectator polling');
+  for (const route of ['adjudication', 'move', 'watch', 'clock']) {
+    const { room, red, black } = await twoPlayerRoom('T');
+    await clock(red, room, { action: 'configure', initialMs: 60_000, incrementMs: 5000 });
+    const moved = await redPawnMove(red, room);
+    const { DB } = await server.getWorker().getEnv();
+    await DB.prepare("UPDATE rooms SET state = json_set(state, '$.clock.runningSince', ?) WHERE room_id = ?")
+      .bind(Date.now() - 70_000, room).run();
+    if (route === 'adjudication') await adjudicate(red, room, 'resign');
+    if (route === 'move') await postRoom(black, { action: 'move', roomId: room, revision: moved.revision,
+      from: { x:0, y:3 }, to: { x:0, y:4 } });
+    if (route === 'watch') await request('/api/watch?room=' + room, { token: randomUUID() });
+    if (route === 'clock') await clock(black, room);
+    const ended = await getRoom(red, room);
+    assert.equal(ended.state.result.type, 'timeout');
+    assert.equal(ended.state.winner, 'red');
+    assert.equal(ended.state.clock.blackMs, 0);
+    assert.equal(ended.state.history.length, 2);
+    assert.equal(ended.revision, moved.revision + 1);
+    assert.equal((await getRoom(black, room)).revision, ended.revision);
+    assert.equal((await request('/api/history', { token: red })).games.length, 1);
+  }
+
+  console.log('[hardening] continuous rook chase of one unprotected horse loses');
+  {
+    const { room, red, black } = await twoPlayerRoom('L');
+    const board = Array.from({ length: 10 }, () => Array(9).fill(null));
+    board[0][4] = { c: 'black', t: 'K' };
+    board[9][5] = { c: 'red', t: 'K' };
+    board[6][0] = { c: 'red', t: 'R' };
+    board[2][1] = { c: 'black', t: 'H' };
+    let game = await postRoom(red, { action: 'custom-setup', roomId: room, state: { board, turn: 'red' } });
+    const cycle = [[0,6,1,6],[1,2,0,4],[1,6,0,6],[0,4,1,2]];
+    for (let i = 0; i < 9; i++) {
+      const [x,y,u,v] = cycle[i % 4];
+      game = await postRoom(i % 2 ? black : red, { action: 'move', roomId: room, revision: game.revision,
+        from: { x,y }, to: { x:u,y:v } });
+    }
+    assert.equal(game.state.result.type, 'long-chase');
+    assert.equal(game.state.winner, 'black');
+    assert.deepEqual((await getRoom(black, room)).state, game.state);
+  }
+
+  console.log('[hardening] setup validates king safety, resets captures and preserves black-to-move clock');
+  {
+    const { room, red, black } = await twoPlayerRoom('V');
+    const control = await clock(red, room, { action: 'configure', initialMs: 60_000, incrementMs: 2000 });
+    const board = Array.from({ length: 10 }, () => Array(9).fill(null));
+    const setup = expected => postRoom(red, { action: 'custom-setup', roomId: room, revision: control.revision,
+      state: { board, turn: 'black', captures: { red: [{t:'R'}] } } }, expected);
+    board[0][4] = { c: 'black', t: 'K' };
+    board[9][4] = { c: 'red', t: 'K' };
+    await setup(400);
+    board[3][4] = { c: 'black', t: 'P', h: true, o: 'R' };
+    await setup(400);
+    board[3][4] = { c: 'black', t: 'P', extra: 'discard' };
+    const fresh = await setup(200);
+    assert.deepEqual(fresh.state.captures, { red: [], black: [] });
+    assert.deepEqual(fresh.state.board[3][4], { c:'black', t:'P' });
+    assert.equal(fresh.state.clock.active, 'black');
+    const move = await postRoom(black, { action:'move', roomId: room, revision:fresh.revision,
+      from:{ x:4,y:3 }, to:{ x:4,y:4 } });
+    assert.equal(move.state.clock.blackMs, 62_000);
+    assert.equal(move.state.clock.active, 'red');
+  }
+
   console.log('[hardening] game-state interaction scenarios passed');
 } catch (error) {
   server.debug();

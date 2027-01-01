@@ -1,13 +1,13 @@
-import { cleanRoomId, databaseUnavailable, getRoom, opposite, playerColor, requestJson } from './shared.js';
+import { cleanRoomId, databaseUnavailable, getRoom, opposite, playerColor, rememberResult, requestJson } from './shared.js';
 
 export function settleClockValue(clock, now = Date.now()) {
-  if (!clock?.configured || !clock.started || !clock.runningSince || !['red', 'black'].includes(clock.active)) {
+  if (!clock?.configured || !clock.started || clock.runningSince == null || !['red', 'black'].includes(clock.active)) {
     return { clock, timedOut: null };
   }
   const elapsed = Math.max(0, now - Number(clock.runningSince));
   const active = clock.active;
   const remaining = Math.max(0, Number(clock[`${active}Ms`] || 0) - elapsed);
-  const next = { ...clock, [`${active}Ms`]: remaining, runningSince: now };
+  const next = { ...clock, [`${active}Ms`]: remaining, runningSince: Math.max(now, Number(clock.runningSince)) };
   return { clock: next, timedOut: remaining <= 0 ? active : null };
 }
 
@@ -15,6 +15,9 @@ export function resumeClockAfterUndo(clock, restoredTurn, now = Date.now()) {
   if (!clock?.configured) return clock || null;
   const next = { ...clock };
   if (next.started && ['red', 'black'].includes(restoredTurn)) {
+    // Retract only the increment awarded for the withdrawn move.
+    const key = `${restoredTurn}Ms`;
+    next[key] = Math.max(0, next[key] - (next.incrementMs || 0));
     next.active = restoredTurn;
     next.runningSince = now;
   }
@@ -37,86 +40,35 @@ export function resetClockForRestart(clock) {
   };
 }
 
-async function writeState(db, room, state, bumpRevision = false) {
-  const sql = bumpRevision
-    ? 'UPDATE rooms SET state = ?, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?'
-    : 'UPDATE rooms SET state = ?, updated_at = ? WHERE room_id = ? AND revision = ?';
+async function writeState(db, room, state) {
+  const sql = 'UPDATE rooms SET state = ?, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?';
   return db.prepare(sql).bind(JSON.stringify(state), Date.now(), room.room_id, room.revision).run();
 }
 
-async function settleRoomClock(db, room, now, bumpOnTimeout = true) {
-  const state = JSON.parse(room.state);
-  if (!state.clock?.configured || state.result?.finished || state.winner) return { room, state, timedOut: null, changed: false };
-  const settled = settleClockValue(state.clock, now);
-  if (settled.clock === state.clock) return { room, state, timedOut: null, changed: false };
-  state.clock = settled.clock;
-  if (settled.timedOut) {
-    const winner = opposite(settled.timedOut);
-    state.winner = winner;
-    state.result = { finished: true, type: 'timeout', winner, loser: settled.timedOut, at: now };
-    state.drawRequestBy = null;
-  }
-  const result = await writeState(db, room, state, Boolean(settled.timedOut && bumpOnTimeout));
-  return { room, state, timedOut: settled.timedOut, changed: Boolean(result.meta?.changes) };
-}
-
-export async function beforeRoomMutationClock(request, env) {
-  if (!env?.DB || request.method !== 'POST') return null;
-  let body;
-  try { body = await requestJson(request, env.__requestContext); } catch { return null; }
-  const isMove = body.action === 'move';
-  const isUndo = body.action === 'request-undo' || body.action === 'respond-undo';
-  const isRestart = body.action === 'restart';
-  if (!isMove && !isUndo && !isRestart) return null;
-  const roomId = cleanRoomId(body.roomId);
-  const room = await getRoom(env.DB, roomId);
-  if (!room) return null;
-
-  if (isRestart) {
-    const state = JSON.parse(room.state);
-    const clock = resetClockForRestart(state.clock);
-    const context = { roomId, room };
-    if (env.__requestContext) env.__requestContext.room = context;
-    return clock ? { ...context, timedOut: null, clock, restart: true } : context;
-  }
-
-  const settled = await settleRoomClock(env.DB, room, Date.now(), true);
-  if (settled.changed) room.state = JSON.stringify(settled.state);
-  else if (JSON.stringify(settled.state) !== room.state) {
-    Object.assign(room, await getRoom(env.DB, roomId) || room);
-  }
-  const context = { roomId, room };
-  if (env.__requestContext) env.__requestContext.room = context;
-  if (settled.timedOut) return { ...context, timedOut: settled.timedOut };
-  return context;
-}
-
-export async function afterRoomMutationClock(request, env, responseData, context = null) {
-  if (!env?.DB || request.method !== 'POST' || !responseData?.roomId) return false;
-  let body;
-  try { body = await requestJson(request, env.__requestContext); } catch { return false; }
-
-  if (body.action === 'restart' && context?.restart && context?.clock) {
-    const room = { room_id: cleanRoomId(responseData.roomId), state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
-    const state = JSON.parse(room.state);
-    state.clock = context.clock;
-    const result = await writeState(env.DB, room, state, false);
-    return Boolean(result.meta?.changes);
-  }
-
-  if (body.action !== 'move') return false;
-  const room = { room_id: cleanRoomId(responseData.roomId), state: JSON.stringify(responseData.state), revision: Number(responseData.revision) };
-  const state = JSON.parse(room.state);
-  if (!state.clock?.configured || state.result?.finished || state.winner) return false;
-  const mover = opposite(state.turn);
-  const clock = { ...state.clock };
-  if (!clock.started) clock.started = true;
+export function advanceClock(state, now) {
+  const clock = state.clock;
+  if (!clock?.configured || state.winner) return;
+  const key = `${opposite(state.turn)}Ms`;
+  clock[key] += clock.incrementMs || 0;
+  clock.started = true;
   clock.active = state.turn;
-  clock.runningSince = Date.now();
-  clock[`${mover}Ms`] = Math.max(0, Number(clock[`${mover}Ms`] || 0) + Number(clock.incrementMs || 0));
+  clock.runningSince = now;
+}
+
+// A running clock is a projection of its anchor. Only expiry needs a write
+// on reads. A move commits the projected time with the board in one revision.
+export async function settleRoomClock(db, room, now, context) {
+  const state = JSON.parse(room.state);
+  if (state.result?.finished || state.winner || !state.clock) return { state };
+  const { clock, timedOut } = settleClockValue(state.clock, now);
   state.clock = clock;
-  const result = await writeState(env.DB, room, state, false);
-  return Boolean(result.meta?.changes);
+  if (!timedOut) return { state };
+  state.winner = opposite(timedOut);
+  state.result = { finished: true, type: 'timeout', winner: state.winner, loser: timedOut, at: now };
+  state.drawRequestBy = null;
+  const result = await writeState(db, room, state);
+  if (result.meta?.changes) rememberResult(context, room, state);
+  return { state, timedOut, changed: Boolean(result.meta?.changes) };
 }
 
 export async function handleClock(request, env) {
@@ -136,20 +88,25 @@ export async function handleClock(request, env) {
   if (request.method === 'POST') {
     if (body.action !== 'configure') return Response.json({ error: '未知棋鐘操作' }, { status: 400 });
     const state = JSON.parse(room.state);
-    if (state.clock?.started || state.lastAction || (state.history?.length || 0) > 1) return Response.json({ error: '開局後不能修改棋鐘' }, { status: 409 });
+    if (body.revision !== undefined && body.revision !== room.revision) return Response.json({ error: '棋局已更新' }, { status: 409 });
+    if (![body.initialMs, body.incrementMs ?? 0].every(value =>
+      (typeof value === 'number' || (typeof value === 'string' && value.trim())) && Number.isFinite(Number(value))
+    )) return Response.json({ error: '棋鐘時間無效' }, { status: 400 });
+    if (state.winner || state.result?.finished || state.clock?.started || state.lastAction || (state.history?.length || 0) > 1) return Response.json({ error: '開局後不能修改棋鐘' }, { status: 409 });
     const initialMs = Math.min(180 * 60_000, Math.max(60_000, Number(body.initialMs || 0)));
     const incrementMs = Math.min(60_000, Math.max(0, Number(body.incrementMs || 0)));
     state.clock = {
       configured: true, initialMs, incrementMs,
       redMs: initialMs, blackMs: initialMs,
-      started: false, active: 'red', runningSince: null,
+      started: false, active: state.turn, runningSince: null,
     };
-    const result = await writeState(env.DB, room, state, true);
+    const result = await writeState(env.DB, room, state);
     if (!result.meta?.changes) return Response.json({ error: '棋局已更新，請重試' }, { status: 409 });
     room = await getRoom(env.DB, roomId);
   } else {
-    const settled = await settleRoomClock(env.DB, room, Date.now(), true);
-    if (settled.changed) room = await getRoom(env.DB, roomId);
+    const settled = await settleRoomClock(env.DB, room, Date.now(), env.__requestContext);
+    if (settled.timedOut) room = await getRoom(env.DB, roomId);
+    else room.state = JSON.stringify(settled.state);
   }
 
   const state = JSON.parse(room.state);

@@ -55,3 +55,36 @@ test('clock UI supports presets, custom controls, low-time warning and midpoint 
   assert.match(client, /toFixed\(1\)/);
   assert.match(styles, /clock-low-time/);
 });
+
+test('zero anchor, exact deadline and backwards server samples are handled consistently', () => {
+  const clock = { configured:true, started:true, active:'red', runningSince:0, redMs:1000, blackMs:7000 };
+  assert.equal(settleClockValue(clock, 999).clock.redMs, 1);
+  assert.equal(settleClockValue(clock, 1000).timedOut, 'red');
+  const early = settleClockValue({ ...clock, runningSince: 500 }, 400);
+  assert.equal(early.clock.runningSince, 500);
+  assert.equal(settleClockValue(early.clock, 550).clock.redMs, 950);
+});
+
+test('client clock rounds live tenths up, ignores wall clock jumps and drops stale final results', async () => {
+  const { runInNewContext } = await import('node:vm');
+  let wall = 5000, monotonic = 50;
+  const context = {
+    window: { ChuheAppEvents: { on() {} }, addEventListener() {} },
+    document: { querySelector: () => null }, setInterval() {},
+    Date: { now: () => wall }, performance: { now: () => monotonic },
+    myColor: 'red', playerToken: 'test', roomId: 'TEST', stateRevision: 8, localMode: false,
+    state: {}, officialState: () => context.state,
+    fetch: async () => Response.json({ revision: 7, result: { finished:true, winner:'black' } }),
+  };
+  runInNewContext(client, context);
+  const clock = context.window.ChuhePlatform.clock;
+  assert.equal(clock.format(1), '0:00.1');
+  assert.equal(clock.format(59999), '1:00');
+  assert.equal(clock.format(0), '0:00.0');
+  clock.sample({ serverNow: 1000 }, 4900);
+  wall += 300000;
+  monotonic += 100;
+  assert.equal(clock.remaining({ started:true, active:'red', redMs:1000, runningSince:1000 }, 'red'), 850);
+  await clock.sync();
+  assert.equal(context.state.winner, undefined);
+});

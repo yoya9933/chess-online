@@ -1,4 +1,5 @@
 import { databaseUnavailable, getRoom } from './shared.js';
+import { privateState } from './rooms.js';
 
 function hex(bytes) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -11,9 +12,9 @@ export async function tokenHash(token) {
   return hex(digest);
 }
 
-export async function recordCompletedGame(db, roomId) {
+export async function recordCompletedGame(db, roomId, snapshot) {
   if (!db || !roomId) return false;
-  const room = await getRoom(db, roomId);
+  const room = snapshot || await getRoom(db, roomId);
   if (!room) return false;
 
   let state;
@@ -55,10 +56,10 @@ export async function recordCompletedGame(db, roomId) {
   return Boolean(result.meta?.changes);
 }
 
-function publicHistoryRow(row) {
+function publicHistoryRow(row, hash) {
   let state = null;
   try {
-    state = JSON.parse(row.state);
+    state = privateState(JSON.parse(row.state), row.red_token_hash === hash ? 'red' : 'black');
   } catch {}
   return {
     gameId: row.game_id,
@@ -81,14 +82,14 @@ export async function handleHistory(request, env) {
   if (!hash) return Response.json({ error: '玩家憑證無效' }, { status: 401 });
 
   const result = await env.DB.prepare(`
-    SELECT game_id, room_id, revision, variant, red_name, black_name, winner, state, completed_at
+    SELECT game_id, room_id, revision, variant, red_token_hash, red_name, black_name, winner, state, completed_at
     FROM game_history
     WHERE red_token_hash = ? OR black_token_hash = ?
     ORDER BY completed_at DESC
     LIMIT 20
   `).bind(hash, hash).all();
 
-  return Response.json({ games: (result.results || []).map(publicHistoryRow) }, {
+  return Response.json({ games: (result.results || []).map(row => publicHistoryRow(row, hash)) }, {
     headers: { 'Cache-Control': 'no-store' },
   });
 }

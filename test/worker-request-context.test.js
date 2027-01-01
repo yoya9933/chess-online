@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beforeRoomMutationClock, afterRoomMutationClock } from '../worker/clock.js';
-import { afterRoomMutation } from '../worker/adjudication.js';
+import { securityGate } from '../worker/security.js';
 import { decorateRoomResponse } from '../worker/lifecycle.js';
 import { handlePost } from '../worker/rooms.js';
 
@@ -18,11 +17,12 @@ test('standard move pipeline shares its POST body and room snapshot across stage
   const room = {
     room_id: 'ABC123', state: JSON.stringify(state), revision: 0,
     red_token: token, red_name: 'Red', red_seen: Date.now(),
-    black_token: null, black_name: null, black_seen: null,
+    black_token: "b".repeat(36), black_name: "Black", black_seen: Date.now(),
     undo_requested_by: null,
   };
   let roomReads = 0;
   const DB = {
+    async batch(statements) { return Promise.all(statements.map(s => s.run())); },
     prepare(sql) {
       let values = [];
       return {
@@ -53,14 +53,12 @@ test('standard move pipeline shares its POST body and room snapshot across stage
     }),
   });
 
-  const clockContext = await beforeRoomMutationClock(request, env);
-  assert.equal(roomReads, 1);
+  assert.equal(await securityGate(request, env.__requestContext), null);
   const handled = await handlePost(request, env);
   const decorated = await decorateRoomResponse(request, env, handled);
   const data = await decorated.json();
   assert.equal(data.revision, 1);
   assert.equal(data.state.board[5][0].t, 'P');
-  assert.equal(await afterRoomMutation(request, env, data), false);
-  assert.equal(await afterRoomMutationClock(request, env, data, clockContext), false);
-  assert.equal(roomReads, 2, 'only the clock precheck and final lifecycle decoration read the room');
+  assert.equal(JSON.parse(room.state).board[5][0].t, 'P');
+  assert.equal(roomReads, 2, 'only the move and lifecycle decoration read the room');
 });

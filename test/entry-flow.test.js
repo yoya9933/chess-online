@@ -26,7 +26,7 @@ test('規則與陣營收在進階設定，手機先顯示開局表單', () => {
   assert.match(html, /<details class="advanced-settings">[\s\S]*name="game-variant"[\s\S]*name="preferred-color"[\s\S]*<\/details>/);
   assert.match(responsive, /\.lobby>\.join-card\{grid-column:1;grid-row:1;order:-1\}/);
   assert.match(responsive, /\.entry-modes\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(html, /揭棋的棋子開局時蓋住身份，吃子後才翻開/);
+  assert.match(html, /揭棋的暗子先按原位走法移動，走完第一步就翻開/);
   assert.match(html, /試走不同變化，不會影響正式棋局/);
 });
 

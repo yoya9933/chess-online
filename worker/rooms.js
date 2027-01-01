@@ -1,7 +1,8 @@
-import { resumeClockAfterUndo } from "./clock.js";
-import { cloneBoard, hasLegalMove, legalMove } from "./rules.js";
+import { advanceClock, resetClockForRestart, resumeClockAfterUndo, settleRoomClock } from "./clock.js";
+import { adjudicateMove, positionKey } from "./adjudication.js";
+import { cloneBoard, hasLegalMove, inCheck, inside, legalMove } from "./rules.js";
 import { cleanupOldRooms } from "./lifecycle.js";
-import { cleanRoomId, databaseUnavailable, getRoom, json, playerColor, refreshHeartbeat, requestJson, requestToken } from "./shared.js";
+import { cleanRoomId, databaseUnavailable, getRoom, json, playerColor, refreshHeartbeat, rememberResult, requestJson, requestToken } from "./shared.js";
 
 const STALE_AFTER_MS = 120_000;
 
@@ -59,7 +60,7 @@ function visibleCaptures(captures, viewer) {
   });
   return output;
 }
-function privateState(state, viewer) {
+export function privateState(state, viewer) {
   const output = clone(state);
   const maskBoard = (board) => board?.forEach((row) => row.forEach((piece) => {
     if (piece?.h) piece.t = "?";
@@ -76,7 +77,7 @@ function privateState(state, viewer) {
 function cleanName(value) {
   return String(value || "棋友").trim().slice(0, 16) || "棋友";
 }
-function publicRoom(room, token) {
+export function publicRoom(room, token) {
   const players = [];
   if (room.red_token) players.push({ name: room.red_name, color: "red" });
   if (room.black_token) players.push({ name: room.black_name, color: "black" });
@@ -86,6 +87,7 @@ function publicRoom(room, token) {
     color,
     state: privateState(JSON.parse(room.state), color),
     revision: room.revision,
+    serverNow: Date.now(),
     players,
     undoRequestedBy: room.undo_requested_by || null,
   };
@@ -100,12 +102,24 @@ export async function handleGet(request, env) {
     const room = await getRoom(env.DB, roomId);
     if (!room) return json({ error: "找不到房間" }, 404);
     const now = Date.now();
+    const { timedOut } = await settleRoomClock(env.DB, room, now, env.__requestContext);
+    if (timedOut) return json(publicRoom(await getRoom(env.DB, roomId), token));
     await refreshHeartbeat(env.DB, room, token, now);
     return json(publicRoom(room, token));
   } catch (error) {
     console.error(error);
     return json({ error: "棋局同步暫時失敗" }, 500);
   }
+}
+
+async function replaceGame(db, room, state, now) {
+  const [, result] = await db.batch([
+    db.prepare("DELETE FROM position_log WHERE room_id = ? AND EXISTS (SELECT 1 FROM rooms WHERE room_id = ? AND revision = ?)")
+      .bind(room.room_id, room.room_id, room.revision),
+    db.prepare("UPDATE rooms SET state = ?, previous_state = NULL, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?")
+      .bind(JSON.stringify(state), now, room.room_id, room.revision),
+  ]);
+  return Boolean(result.meta?.changes);
 }
 
 export async function handlePost(request, env) {
@@ -118,11 +132,9 @@ export async function handlePost(request, env) {
     if (!roomId || !token) return json({ error: "房間資料無效" }, 400);
 
     const db = env.DB;
+    if (action === "join") await cleanupOldRooms(db);
+    let room = await getRoom(db, roomId);
     const now = Date.now();
-    if (action === "join") await cleanupOldRooms(db, now);
-    let room = env.__requestContext?.room?.roomId === roomId
-      ? env.__requestContext.room.room
-      : await getRoom(db, roomId);
     let responseRoom = null;
 
     if (action === "join") {
@@ -143,25 +155,28 @@ export async function handlePost(request, env) {
       const redStale = room.red_token && now - Number(room.red_seen || 0) > STALE_AFTER_MS;
       const blackStale = room.black_token && now - Number(room.black_seen || 0) > STALE_AFTER_MS;
       if (token === room.red_token) {
-        await db.prepare("UPDATE rooms SET red_name = ?, red_seen = ? WHERE room_id = ?")
-          .bind(playerName, now, roomId).run();
+        await db.prepare("UPDATE rooms SET red_name = ?, red_seen = ? WHERE room_id = ? AND red_token = ?")
+          .bind(playerName, now, roomId, token).run();
       } else if (token === room.black_token) {
-        await db.prepare("UPDATE rooms SET black_name = ?, black_seen = ? WHERE room_id = ?")
-          .bind(playerName, now, roomId).run();
+        await db.prepare("UPDATE rooms SET black_name = ?, black_seen = ? WHERE room_id = ? AND black_token = ?")
+          .bind(playerName, now, roomId, token).run();
       } else if (preferredColor === "red" && (!room.red_token || redStale)) {
         const result = await db.prepare(
-          "UPDATE rooms SET red_token = ?, red_name = ?, red_seen = ? WHERE room_id = ? AND (red_token IS NULL OR red_seen < ?)"
-        ).bind(token, playerName, now, roomId, now - STALE_AFTER_MS).run();
+          "UPDATE rooms SET red_token = ?, red_name = ?, red_seen = ?, revision = revision + (red_token IS NOT NULL), undo_requested_by = NULL WHERE room_id = ? AND (red_token IS NULL OR red_seen < ?) AND black_token IS NOT ?"
+        ).bind(token, playerName, now, roomId, now - STALE_AFTER_MS, token).run();
         if (!result.meta?.changes) return json({ error: "紅方席位剛被加入，請選擇黑方" }, 409);
       } else if (preferredColor === "black" && (!room.black_token || blackStale)) {
         const result = await db.prepare(
-          "UPDATE rooms SET black_token = ?, black_name = ?, black_seen = ? WHERE room_id = ? AND (black_token IS NULL OR black_seen < ?)"
-        ).bind(token, playerName, now, roomId, now - STALE_AFTER_MS).run();
+          "UPDATE rooms SET black_token = ?, black_name = ?, black_seen = ?, revision = revision + (black_token IS NOT NULL), undo_requested_by = NULL WHERE room_id = ? AND (black_token IS NULL OR black_seen < ?) AND red_token IS NOT ?"
+        ).bind(token, playerName, now, roomId, now - STALE_AFTER_MS, token).run();
         if (!result.meta?.changes) return json({ error: "黑方席位剛被加入，請選擇紅方" }, 409);
       } else {
         return json({ error: preferredColor === "red" ? "紅方席位已有人，請選擇黑方" : "黑方席位已有人，請選擇紅方" }, 409);
       }
       room = await getRoom(db, roomId);
+      if (playerColor(room, token) === "spectator") return json({ error: "席位已變更" }, 409);
+      const settled = await settleRoomClock(db, room, Date.now(), env.__requestContext);
+      if (settled.timedOut) room = await getRoom(db, roomId);
       return json(publicRoom(room, token));
     }
 
@@ -169,20 +184,27 @@ export async function handlePost(request, env) {
     const color = playerColor(room, token);
     if (color === "spectator") return json({ error: "觀戰者不能操作棋局" }, 403);
 
+    if ((body.revision !== undefined || action === "move") && body.revision !== room.revision) {
+      return json({ error: "棋局已更新，正在重新同步" }, 409);
+    }
+    const { state: currentState, timedOut } = await settleRoomClock(db, room, now, env.__requestContext);
+    if (timedOut) return json(publicRoom(await getRoom(db, roomId), token));
+
     if (action === "move") {
-      const expectedRevision = Number(body.revision);
-      const currentState = JSON.parse(room.state);
+      if (!room.red_token || !room.black_token) return json({ error: "請等待對手加入" }, 409);
+      const expectedRevision = room.revision;
       if (currentState.turn !== color || currentState.winner) {
         return json({ error: "尚未輪到你行棋" }, 409);
       }
 
       const submittedState = body.state;
-      const from = submittedState?.lastAction?.from || body.from;
-      const to = submittedState?.lastAction?.to || body.to;
-      if (![from?.x, from?.y, to?.x, to?.y].every(Number.isInteger)) {
+      const start = submittedState?.lastAction?.from || body.from;
+      const end = submittedState?.lastAction?.to || body.to;
+      if (!inside(start) || !inside(end)) {
         return json({ error: "棋步位置無效" }, 400);
       }
 
+      const from = { x: start.x, y: start.y }, to = { x: end.x, y: end.y };
       const moving = currentState.board?.[from.y]?.[from.x];
       const captured = currentState.board?.[to.y]?.[to.x];
       const variant = currentState.variant || "standard";
@@ -206,14 +228,24 @@ export async function handlePost(request, env) {
       if (captured) nextState.captures[color].push({ t: captured.t, c: captured.c, hidden: Boolean(captured.h) });
       const oldHistory = Array.isArray(currentState.history) ? clone(currentState.history) : [];
       if (!oldHistory.length) oldHistory.push({ label: "開局", position: positionSnapshot(currentState) });
-      const submittedLabel = submittedState?.history?.[submittedState.history.length - 1]?.label;
-      const label = String(submittedLabel || body.label || "行棋").slice(0, 16);
+      const submittedLabel = Array.isArray(submittedState?.history) ? submittedState.history.at(-1)?.label : null;
+      const text = submittedLabel || body.label;
+      const label = typeof text === "string" && text ? text.slice(0, 16) : "行棋";
       nextState.history = [...oldHistory, { label, position: positionSnapshot(nextState) }];
 
-      const result = await db.prepare(
-        "UPDATE rooms SET previous_state = state, state = ?, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?"
-      ).bind(JSON.stringify(nextState), now, roomId, expectedRevision).run();
+      const givesCheck = adjudicateMove(nextState, now);
+      advanceClock(nextState, now);
+      // Never persist publicRoom(), which contains masked Jieqi pieces.
+      const [, result] = await db.batch([
+        db.prepare(`INSERT OR REPLACE INTO position_log (room_id, revision, position_key, mover, gives_check, created_at)
+          SELECT room_id, revision + 1, ?, ?, ?, ? FROM rooms WHERE room_id = ? AND revision = ?`)
+          .bind(positionKey(nextState), color, Number(givesCheck), now, roomId, expectedRevision),
+        db.prepare(
+          "UPDATE rooms SET previous_state = state, state = ?, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ? AND revision = ?"
+        ).bind(JSON.stringify(nextState), now, roomId, expectedRevision),
+      ]);
       if (!result.meta?.changes) return json({ error: "棋局已更新，正在重新同步" }, 409);
+      rememberResult(env.__requestContext, room, nextState);
       responseRoom = {
         ...room,
         previous_state: room.state,
@@ -223,7 +255,7 @@ export async function handlePost(request, env) {
         updated_at: now,
       };
     } else if (action === "request-undo" || action === "respond-undo") {
-      const current = JSON.parse(room.state);
+      const current = currentState;
       if (body.revision !== room.revision) return json({ error: "棋局已更新，請確認最新棋步" }, 409);
       if (current.winner || current.result?.finished) return json({ error: "對局已結束，無法悔棋" }, 409);
       if (current.drawRequestBy) return json({ error: "請先處理和棋請求" }, 409);
@@ -271,15 +303,14 @@ export async function handlePost(request, env) {
       }
       if (!result.meta?.changes) return json({ error: "棋局已更新，請確認最新棋步" }, 409);
     } else if (action === "restart") {
-      const currentState = JSON.parse(room.state);
-      await db.prepare(
-        "UPDATE rooms SET state = ?, previous_state = NULL, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ?"
-      ).bind(JSON.stringify(initialState(currentState.variant || "standard")), now, roomId).run();
+      const fresh = initialState(currentState.variant || "standard");
+      if (currentState.clock?.configured) fresh.clock = resetClockForRestart(currentState.clock);
+      if (!await replaceGame(db, room, fresh, now)) return json({ error: "棋局已更新" }, 409);
     } else if (action === "custom-setup") {
       const customState = body.state;
       const validBoard = Array.isArray(customState?.board) && customState.board.length === 10 && customState.board.every((row) =>
         Array.isArray(row) && row.length === 9 && row.every((piece) => piece === null || (
-          ["red", "black"].includes(piece?.c) && ["K", "A", "E", "H", "R", "C", "P"].includes(piece?.t)
+          !piece?.h && ["red", "black"].includes(piece?.c) && ["K", "A", "E", "H", "R", "C", "P"].includes(piece?.t)
         )),
       );
       const kingCount = validBoard
@@ -292,7 +323,7 @@ export async function handlePost(request, env) {
         return json({ error: "自訂棋局資料無效" }, 400);
       }
       const safeState = {
-        board: clone(customState.board),
+        board: customState.board.map(row => row.map(p => p && ({ c: p.c, t: p.t }))),
         turn: customState.turn,
         winner: null,
         history: [],
@@ -300,9 +331,17 @@ export async function handlePost(request, env) {
         variant: customState.variant === "jieqi" ? "jieqi" : "standard",
         captures: { red: [], black: [] },
       };
-      await db.prepare(
-        "UPDATE rooms SET state = ?, previous_state = NULL, undo_requested_by = NULL, revision = revision + 1, updated_at = ? WHERE room_id = ?"
-      ).bind(JSON.stringify(safeState), now, roomId).run();
+      const outsidePalace = safeState.board.some((row, y) => row.some((p, x) =>
+        p?.t === "K" && (x < 3 || x > 5 || (p.c === "red" ? y < 7 : y > 2))));
+      if (outsidePalace || inCheck(safeState.turn === "red" ? "black" : "red", safeState.board, safeState.variant)) {
+        return json({ error: "將帥須在九宮內，且後行方不能正被將軍" }, 400);
+      }
+      if (!hasLegalMove(safeState.turn, safeState.board, safeState.variant)) return json({ error: "開局必須有合法著法" }, 400);
+      if (currentState.clock?.configured) {
+        safeState.clock = resetClockForRestart(currentState.clock);
+        safeState.clock.active = safeState.turn;
+      }
+      if (!await replaceGame(db, room, safeState, now)) return json({ error: "棋局已更新" }, 409);
     } else {
       return json({ error: "未知操作" }, 400);
     }

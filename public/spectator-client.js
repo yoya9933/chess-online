@@ -4,14 +4,15 @@
 
   function watchUrl(id=roomId){const url=new URL(location.href);url.searchParams.set('room',id);url.searchParams.set('watch','1');return url.toString()}
   async function fetchWatch(id){
+    const sentAt=Date.now();
     const response=await fetch(`/api/watch?room=${encodeURIComponent(id)}`,{headers:{'X-Player-Token':playerToken},cache:'no-store'});
-    const data=await response.json();if(!response.ok)throw new Error(data.error||'無法進入觀戰');return data;
+    const data=await response.json();if(!response.ok)throw new Error(data.error||'無法進入觀戰');platform.clock?.sample(data,sentAt);return data;
   }
   async function watchRoom(id){
     const room=String(id||document.querySelector('#room')?.value||'').trim().toUpperCase();if(!room){toast('請先輸入房間代碼');return}
     try{
       const data=await fetchWatch(room);platform.spectating=true;stateRevision=data.revision;lastPlayers=JSON.stringify(data.players||[]);showGame(data);history.replaceState(null,'',`?room=${encodeURIComponent(room)}&watch=1`);document.querySelector('#game-title').textContent=state.variant==='jieqi'?'觀戰 · 揭棋對局':'觀戰 · 好友對局';document.querySelector('.in-game-color')?.classList.add('hidden');
-      clearInterval(pollTimer);pollTimer=setInterval(pollRoom,30000);renderSpectators(data.spectators);toast('已進入觀戰模式');
+      clearInterval(pollTimer);pollTimer=setInterval(pollRoom,1200);renderSpectators(data.spectators);toast('已進入觀戰模式');
     }catch(error){toast(error.message)}
   }
   function renderSpectators(count=window.ChuhePlatform?.realtime?.spectators||0){
