@@ -28,11 +28,20 @@
 
   window.ChuheSandbox = {
   enter() {
-    if (movePending) return;
+    if (movePending) return false;
+    if (sandboxActive) return true;
     stopAi();
-    if (!replayActive) liveState = cloneState(state);
+    if (replayActive) {
+      sandboxReplaySnapshot = { index: replayIndex, liveState: cloneState(liveState || state) };
+    } else {
+      sandboxReplaySnapshot = null;
+      liveState = cloneState(state);
+    }
     replayActive = false;
     const initialSnapshot = cloneState(state);
+    initialSnapshot.winner = null;
+    delete initialSnapshot.result;
+    initialSnapshot.lastAction = null;
     sandboxHistory = [initialSnapshot];
     sandboxIndex = 0;
     sandboxActive = true;
@@ -42,6 +51,7 @@
     renderSandbox();
     render();
     renderUndo();
+    return true;
   },
 
   step(delta) {
@@ -56,9 +66,24 @@
   },
 
   exit() {
+    if (!sandboxActive) return false;
     sandboxActive = false;
-    state = cloneState(liveState || state);
-    liveState = null;
+    if (sandboxReplaySnapshot) {
+      const snapshot = sandboxReplaySnapshot;
+      sandboxReplaySnapshot = null;
+      liveState = cloneState(snapshot.liveState);
+      const history = liveState?.history || [];
+      replayActive = history.length > 1;
+      replayIndex = Math.max(0, Math.min(snapshot.index, Math.max(0, history.length - 1)));
+      state = history[replayIndex]?.position
+        ? { ...cloneState(history[replayIndex].position), history: cloneState(history) }
+        : cloneState(snapshot.liveState);
+    } else {
+      state = cloneState(liveState || state);
+      liveState = null;
+      replayActive = false;
+      replayIndex = 0;
+    }
     sandboxHistory = [];
     sandboxIndex = 0;
     selected = null;
@@ -69,13 +94,14 @@
     renderUndo();
 
     if (localMode) {
-      if (connection) connection.innerHTML = myColor === "spectator" ? "<i></i> 棋譜回放" : "<i></i> 單機模式";
+      if (connection) connection.innerHTML = replayActive || myColor === "spectator" ? "<i></i> 棋譜回放" : "<i></i> 單機模式";
       scheduleAiMove();
-      return;
+      return true;
     }
 
     if (connection) connection.innerHTML = "<i></i> 重新同步中";
     void window.xiangqiPerformance.forceSync();
+    return true;
   } };
 
   enterButton.onclick = enterSandbox;

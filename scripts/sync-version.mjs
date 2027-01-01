@@ -14,5 +14,5 @@ async function replaceOnce(path, pattern, replacement) {
 
 await writeFile(new URL('VERSION', root), `${version}\n`);
 await replaceOnce('public/sw.js', /chuhe-shell-v\d+\.\d+\.\d+/, `chuhe-shell-v${version}`);
-await replaceOnce('README.md', /目前版本：v\d+\.\d+\.\d+/, `目前版本：v${version}`);
+await replaceOnce('README.md', /version-v\d+\.\d+\.\d+/, `version-v${version}`);
 console.log(`Synchronized version metadata: v${version}`);

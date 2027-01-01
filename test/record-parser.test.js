@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+vm.runInThisContext(readFileSync(new URL('../public/ai-core.js', import.meta.url), 'utf8'), { filename: 'ai-core.js' });
+vm.runInThisContext(readFileSync(new URL('../public/record-parser.js', import.meta.url), 'utf8'), { filename: 'record-parser.js' });
+
+const { parse, normalizeNotation, parseFen } = globalThis.ChuheRecordParser;
+
+test('PGN headers and ICCS moves restore positions, history and annotations', () => {
+  const text = `[Format "ICCS"]
+[Red "Alice"]
+[Black "Bob"]
+[Result "1-0"]
+
+1. h2e2 {central cannon} h7e7 2. b0c2 b9c7 1-0`;
+  const parsed = parse(text);
+  assert.equal(parsed.legacy, false);
+  assert.equal(parsed.payload.metadata.red, 'Alice');
+  assert.equal(parsed.payload.metadata.black, 'Bob');
+  assert.equal(parsed.payload.metadata.result, '1-0');
+  assert.equal(parsed.payload.history.length, 5);
+  assert.equal(parsed.payload.history[1].label, '炮二平五');
+  assert.equal(parsed.payload.history[3].label, '傌八進七');
+  assert.equal(parsed.payload.history[4].label, '馬２進３');
+  assert.equal(parsed.payload.annotations[1], 'central cannon');
+  assert.equal(parsed.payload.finalState.turn, 'red');
+  assert.equal(parsed.payload.finalState.board[7][4].t, 'C');
+  assert.equal(parsed.payload.finalState.board[7][4].c, 'red');
+  assert.ok(parsed.payload.history.every((item) => item.position?.board?.length === 10));
+});
+
+test('Chinese vertical notation accepts simplified, traditional and fullwidth digits', () => {
+  const simplified = parse('炮二平五 马8进7 马二进三 马2进3');
+  const traditional = parse('炮二平五 馬８進７ 馬二進三 馬２進３');
+  assert.equal(simplified.payload.history.length, 5);
+  assert.deepEqual(simplified.payload.history.map((item) => item.label), traditional.payload.history.map((item) => item.label));
+  assert.deepEqual(simplified.payload.finalState.board, traditional.payload.finalState.board);
+  assert.equal(traditional.payload.history[1].label, '炮二平五');
+});
+
+test('Chinese notation disambiguates front and rear pieces from a FEN position', () => {
+  const fen = '4k4/9/9/9/9/4p4/R8/R8/9/4K4 w';
+  assert.equal(parseFen(fen).board[6][0].t, 'R');
+  const parsed = parse(`[FEN "${fen}"]\n\n前车进一`);
+  assert.equal(parsed.payload.history[1].label, '前俥進一');
+  assert.equal(parsed.payload.finalState.board[5][0].t, 'R');
+  assert.equal(parsed.payload.finalState.board[6][0], null);
+});
+
+test('PGN comments and nested variations are ignored safely', () => {
+  const parsed = parse('1. h2e2 {good} (1. b0c2 b9c7 (1... h7e7)) h7e7 *');
+  assert.equal(parsed.payload.history.length, 3);
+  assert.equal(parsed.payload.annotations[1], 'good');
+  assert.equal(parsed.payload.metadata.result, '*');
+});
+
+test('XQPGN/2 data blocks and legacy XQPGN/1 records are recognized', () => {
+  const base = parse('[Red "R"]\n\n炮二平五 馬8進7');
+  const wrapped = `[Format "XQPGN/2"]\n\n1. 炮二平五\n\n%%XQDATA\n${JSON.stringify(base.payload)}`;
+  const parsed = parse(wrapped);
+  assert.equal(parsed.legacy, false);
+  assert.equal(parsed.payload.history.length, 3);
+  const legacy = parse('[Format "XQPGN/1"]\n\n炮二平五 馬8進7');
+  assert.equal(legacy.legacy, true);
+  assert.equal(legacy.payload, null);
+});
+
+test('invalid inputs fail with descriptive errors', () => {
+  assert.throws(() => parse('炮二平九'), /第 1 手無法解析/);
+  assert.throws(() => parse('[Format "XQPGN/2"]\n\n%%XQDATA\n{"format":"bad"}'), /不支援的棋譜格式/);
+  assert.throws(() => parse('[FEN "4k4/9"]\n\nh0e0'), /FEN/);
+  assert.throws(() => parse(''), /沒有可解析的著法/);
+  assert.equal(normalizeNotation('馬８進７'), 'H8+7');
+});

@@ -62,6 +62,7 @@
   }
   function parseRecordText(text) {
     const source = String(text || '');
+    if (window.ChuheRecordParser?.parse) return window.ChuheRecordParser.parse(source);
     const headers = parseHeaders(source);
     const marker = '\n%%XQDATA\n';
     const index = source.indexOf(marker);
