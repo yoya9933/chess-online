@@ -74,3 +74,56 @@ test('invalid inputs fail with descriptive errors', () => {
   assert.throws(() => parse(''), /沒有可解析的著法/);
   assert.equal(normalizeNotation('馬８進７'), 'H8+7');
 });
+
+test('fullwidth move numbers, fullwidth periods and ellipses are stripped', () => {
+  const parsed = parse('１．炮二平五 １…馬8進7 ２． 馬二進三 ２… 馬2進3');
+  assert.equal(parsed.payload.history.length, 5);
+  assert.deepEqual(parsed.payload.history.map((item) => item.label), ['開局', '炮二平五', '馬８進７', '傌二進三', '馬２進３']);
+  assert.equal(parsed.payload.finalState.turn, 'red');
+});
+
+test('ICCS coordinates accept optional hyphens and surrounding whitespace', () => {
+  const plain = parse('1. h2e2 h7e7 2. b0c2 b9c7');
+  const hyphenated = parse('1. h2-e2 h7-e7 2. b0-c2 b9-c7');
+  assert.deepEqual(hyphenated.payload.history.map((item) => item.label), plain.payload.history.map((item) => item.label));
+  assert.deepEqual(hyphenated.payload.finalState.board, plain.payload.finalState.board);
+  assert.deepEqual(hyphenated.payload.finalState.board, plain.payload.history.at(-1).position.board);
+});
+
+test('parser accepts a UTF-8 BOM before headers', () => {
+  const parsed = parse('\uFEFF[Red "Alice"]\n[Black "Bob"]\n\n炮二平五 馬8進7');
+  assert.equal(parsed.payload.metadata.red, 'Alice');
+  assert.equal(parsed.payload.metadata.black, 'Bob');
+  assert.equal(parsed.payload.history.length, 3);
+});
+
+test('long 120-ply games keep every position snapshot intact', () => {
+  const cycle = ['b0c2', 'b9c7', 'c2b0', 'c7b9'];
+  const moves = [];
+  for (let round = 0; round < 30; round++) {
+    moves.push(`${round + 1}. ${cycle[0]} ${cycle[1]} ${cycle[2]} ${cycle[3]}`);
+  }
+  const parsed = parse(moves.join('\n'));
+  assert.equal(parsed.payload.history.length, 121);
+  assert.equal(parsed.payload.finalState.turn, 'red');
+  const signature = (board) => board.map((row) => row.map((piece) => piece ? `${piece.c}:${piece.t}` : ''));
+  assert.deepEqual(signature(parsed.payload.finalState.board), signature(parse('b0c2').payload.history[0].position.board));
+  assert.ok(parsed.payload.history.every((item) => item.position?.board?.length === 10 && item.position.board.every((row) => row.length === 9)));
+  assert.equal(parsed.payload.history[1].label, '傌八進七');
+  assert.equal(parsed.payload.history[4].label, '馬３退２');
+  assert.equal(parsed.payload.history[5].label, '傌八進七');
+});
+
+test('FEN validation requires exactly one king per side and a valid side to move', () => {
+  assert.throws(() => parseFen('4k4/9/9/9/9/9/9/9/9/9 w'), /將帥/);
+  assert.throws(() => parseFen('4k4/4K4/9/9/9/9/9/9/9/4K4 w'), /將帥/);
+  assert.throws(() => parseFen('4k4/9/9/9/9/9/9/9/9/4K4 x'), /輪走方/);
+  assert.throws(() => parseFen('4k4/9/9/9/9/9/9/9/9/40K w'), /空格數/);
+  assert.equal(parseFen('4k4/9/9/9/9/9/9/9/9/4K4 b').turn, 'black');
+});
+
+test('unterminated comments and variations fail instead of swallowing moves', () => {
+  assert.throws(() => parse('炮二平五 {unfinished'), /註解未閉合/);
+  assert.throws(() => parse('炮二平五 (炮二平五'), /變著未閉合/);
+  assert.throws(() => parse('炮二平五 ({unfinished) 馬8進7'), /未閉合/);
+});

@@ -81,7 +81,15 @@ const MATE_IN_ONE = [
   { name: '臥槽馬', entries: [['K', 'black', 0, 4], ['A', 'black', 0, 3], ['A', 'black', 0, 5], ['K', 'red', 9, 4], ['P', 'red', 5, 4], ['R', 'red', 1, 0], ['H', 'red', 4, 4]] },
   { name: '對側臥槽馬', entries: [['K', 'black', 0, 4], ['A', 'black', 0, 3], ['A', 'black', 0, 5], ['K', 'red', 9, 4], ['P', 'red', 5, 4], ['R', 'red', 1, 8], ['H', 'red', 4, 6]] },
   { name: '大膽穿心', entries: [['K', 'black', 0, 4], ['R', 'black', 0, 3], ['R', 'black', 0, 5], ['K', 'red', 9, 4], ['P', 'red', 5, 4], ['R', 'red', 1, 0], ['R', 'red', 1, 8]] },
-  { name: '橫炮海底', entries: [['K', 'black', 0, 4], ['K', 'red', 9, 5], ['C', 'red', 2, 0], ['P', 'red', 0, 1], ['R', 'red', 1, 8]] }
+  { name: '橫炮海底', entries: [['K', 'black', 0, 4], ['K', 'red', 9, 5], ['C', 'red', 2, 0], ['P', 'red', 0, 1], ['R', 'red', 1, 8]] },
+  { name: '悶宮炮', entries: [['K', 'black', 0, 4], ['A', 'black', 0, 3], ['A', 'black', 0, 5], ['R', 'black', 1, 4], ['K', 'red', 9, 5], ['C', 'red', 1, 0]] },
+  { name: '馬後砲', entries: [['K', 'black', 0, 4], ['K', 'red', 9, 4], ['H', 'red', 4, 3], ['C', 'red', 3, 4]] },
+  { name: '沉底車', entries: [['K', 'black', 0, 4], ['P', 'black', 1, 4], ['K', 'red', 9, 4], ['R', 'red', 2, 0]] },
+  { name: '掛角馬', entries: [['K', 'black', 0, 4], ['A', 'black', 0, 3], ['A', 'black', 0, 5], ['K', 'red', 9, 5], ['R', 'red', 1, 0], ['H', 'red', 4, 2]] },
+  { name: '兵臨城下', entries: [['K', 'black', 0, 4], ['P', 'black', 0, 3], ['P', 'black', 0, 5], ['K', 'red', 9, 5], ['H', 'red', 3, 3], ['P', 'red', 2, 4]] },
+  { name: '貼身車', entries: [['K', 'black', 0, 4], ['P', 'black', 0, 3], ['P', 'black', 0, 5], ['K', 'red', 9, 5], ['R', 'red', 1, 0], ['P', 'red', 2, 4]] },
+  { name: '馬炮兵', entries: [['K', 'black', 0, 4], ['K', 'red', 9, 5], ['P', 'red', 4, 4], ['H', 'red', 3, 3], ['R', 'red', 2, 8]] },
+  { name: '雙砲鎮宮', entries: [['K', 'black', 0, 4], ['A', 'black', 0, 3], ['A', 'black', 0, 5], ['K', 'red', 9, 5], ['C', 'red', 2, 4], ['C', 'red', 4, 0]] }
 ];
 
 for (const puzzle of MATE_IN_ONE) {
@@ -117,6 +125,16 @@ test('tactics win-in-2: 雙車錯左翼', () => {
   assert.equal(moveWinsInTwo(build(entries), 'red', move), true);
 });
 
+test('tactics win-in-2: 車馬二路', () => {
+  const entries = [['K', 'black', 0, 4], ['K', 'red', 9, 4], ['P', 'red', 5, 4], ['R', 'red', 2, 2], ['H', 'red', 3, 6]];
+  assert.equal(isForcedWinInTwo(build(entries), 'red'), true);
+  const { move, next } = solve(entries, 'red', { maxDepth: 3, timeMs: 900 });
+  assert.equal(moveWinsInTwo(build(entries), 'red', move), true);
+  assert.equal(AI.getLastSearchStats().score, 899997);
+  const replies = AI.legalMoves(next, 'black', 'standard');
+  assert.ok(replies.length > 0 && replies.every((reply) => hasWinInOne(AI.applyMove(next, reply), 'red')));
+});
+
 const WINNING_MATERIAL = [
   {
     name: '白吃車',
@@ -147,6 +165,26 @@ const WINNING_MATERIAL = [
     name: '馬踏雙子（將炮叉）',
     entries: [['K', 'black', 0, 4], ['C', 'black', 2, 8], ['K', 'red', 9, 5], ['H', 'red', 3, 7]],
     from: { y: 3, x: 7 }, to: { y: 1, x: 6 }, kind: 'fork', target: { y: 2, x: 8 }
+  },
+  {
+    name: '馬踏雙炮',
+    entries: [['K', 'black', 0, 4], ['C', 'black', 2, 4], ['C', 'black', 2, 8], ['K', 'red', 9, 5], ['H', 'red', 3, 7]],
+    from: { y: 3, x: 7 }, to: { y: 1, x: 6 }, kind: 'fork', target: { y: 2, x: 8 }
+  },
+  {
+    name: '閃將抽車',
+    entries: [['K', 'black', 0, 4], ['R', 'black', 4, 2], ['K', 'red', 9, 5], ['R', 'red', 0, 0], ['H', 'red', 0, 2]],
+    from: { y: 0, x: 2 }, to: { y: 2, x: 3 }, kind: 'skewer', target: { y: 4, x: 2 }
+  },
+  {
+    name: '馬將抽車',
+    entries: [['K', 'black', 0, 4], ['R', 'black', 0, 2], ['K', 'red', 9, 5], ['H', 'red', 4, 4]],
+    from: { y: 4, x: 4 }, to: { y: 2, x: 3 }, kind: 'fork', target: { y: 0, x: 2 }
+  },
+  {
+    name: '牽制得車',
+    entries: [['K', 'black', 0, 4], ['R', 'black', 0, 2], ['K', 'red', 9, 5], ['R', 'red', 0, 0], ['H', 'red', 2, 1]],
+    from: { y: 2, x: 1 }, to: { y: 0, x: 2 }, kind: 'capture', target: { y: 0, x: 2 }
   }
 ];
 
@@ -195,8 +233,51 @@ test('tactics defense: 只有一個安全防守', () => {
   assert.ok(sameMove(move, safe[0]));
 });
 
+test('tactics material: 兵將軍捉車', () => {
+  const entries = [['K', 'black', 0, 4], ['R', 'black', 1, 5], ['K', 'red', 9, 4], ['H', 'red', 3, 3], ['P', 'red', 2, 4]];
+  const { b, move, next } = solve(entries, 'red', { maxDepth: 4, timeMs: 900 });
+  assert.ok(sameMove(move, { from: { y: 2, x: 4 }, to: { y: 1, x: 4 } }));
+  const replies = AI.legalMoves(next, 'black', 'standard');
+  assert.ok(replies.length > 0);
+  for (const reply of replies) {
+    const after = AI.applyMove(next, reply);
+    let rook = null;
+    for (let y = 0; y < 10; y++) {
+      for (let x = 0; x < 9; x++) if (after[y][x]?.t === 'R' && after[y][x].c === 'black') rook = { y, x };
+    }
+    assert.ok(rook, 'black rook must still be on the board after the reply');
+    const capture = AI.legalMoves(after, 'red', 'standard').find((candidate) => candidate.to.y === rook.y && candidate.to.x === rook.x);
+    assert.ok(capture, `red must capture the rook after ${JSON.stringify(reply)}`);
+    const won = AI.applyMove(after, capture);
+    assert.ok(material(won, 'black') <= material(after, 'black') - VALUES.R);
+  }
+  assert.ok(material(next, 'black') === material(b, 'black'));
+});
+
 test('tactics defense: 不貪吃受保護的兵', () => {
   const entries = [['K', 'black', 0, 4], ['K', 'red', 9, 4], ['P', 'red', 5, 4], ['R', 'red', 9, 0], ['P', 'black', 5, 0], ['R', 'black', 4, 0]];
+  const { move } = solve(entries, 'red', { maxDepth: 1, timeMs: 900, quiescenceDepth: 4 });
+  assert.equal(sameMove(move, { from: { y: 9, x: 0 }, to: { y: 5, x: 0 } }), false);
+});
+
+for (const puzzle of [
+  { name: '解悶宮（右）', entries: [['K', 'black', 0, 4], ['A', 'black', 0, 3], ['A', 'black', 0, 5], ['A', 'black', 1, 4], ['P', 'black', 2, 3], ['K', 'red', 9, 5], ['C', 'red', 1, 0]] },
+  { name: '解悶宮（左）', entries: [['K', 'black', 0, 4], ['A', 'black', 0, 3], ['A', 'black', 0, 5], ['A', 'black', 1, 4], ['P', 'black', 2, 5], ['K', 'red', 9, 5], ['C', 'red', 1, 8]] }
+]) {
+  test(`tactics defense: ${puzzle.name}`, () => {
+    const b = build(puzzle.entries);
+    const safe = AI.legalMoves(b, 'black', 'standard').filter((move) => {
+      const next = AI.applyMove(b, move);
+      return !AI.legalMoves(next, 'red', 'standard').some((reply) => isMate(AI.applyMove(next, reply), 'black'));
+    });
+    assert.equal(safe.length, 1, 'the position must have exactly one safe defense');
+    const { move } = solve(puzzle.entries, 'black', { maxDepth: 2, timeMs: 900 });
+    assert.ok(sameMove(move, safe[0]));
+  });
+}
+
+test('tactics defense: 不貪吃受保護的炮', () => {
+  const entries = [['K', 'black', 0, 4], ['K', 'red', 9, 5], ['C', 'black', 5, 0], ['H', 'black', 3, 1], ['R', 'red', 9, 0]];
   const { move } = solve(entries, 'red', { maxDepth: 1, timeMs: 900, quiescenceDepth: 4 });
   assert.equal(sameMove(move, { from: { y: 9, x: 0 }, to: { y: 5, x: 0 } }), false);
 });

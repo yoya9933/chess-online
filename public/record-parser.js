@@ -104,7 +104,8 @@
 
   function parseHeaders(text) {
     const headers = {};
-    for (const match of String(text || '').matchAll(/^\[([^\s]+)\s+"((?:\\.|[^"])*)"\]\s*$/gm)) {
+    const source = String(text || '').replace(/^\uFEFF/, '');
+    for (const match of source.matchAll(/^\[([^\s]+)\s+"((?:\\.|[^"])*)"\]\s*$/gm)) {
       headers[match[1]] = match[2].replace(/\\"/g, '"').replace(/\\\\/g, '\\');
     }
     return headers;
@@ -119,17 +120,22 @@
       const line = [];
       for (const ch of row) {
         if (/\d/.test(ch)) {
+          if (ch === '0') throw new Error('FEN 空格數不可為 0');
           for (let i = 0; i < Number(ch); i++) line.push(null);
         } else {
           const upper = FEN_PIECES[ch.toLowerCase()];
-          if (!upper) throw new Error(`FEN 含未知棋子：${ch}`);
+          if (!upper || !/[a-zA-Z]/.test(ch)) throw new Error(`FEN 含未知棋子：${ch}`);
           line.push({ t: upper, c: ch === ch.toUpperCase() ? 'red' : 'black' });
         }
       }
       if (line.length !== 9) throw new Error('FEN 每行必須有 9 格');
       return line;
     });
+    const kings = { red: 0, black: 0 };
+    for (const row of board) for (const piece of row) if (piece?.t === 'K') kings[piece.c] += 1;
+    if (kings.red !== 1 || kings.black !== 1) throw new Error('FEN 必須各有 1 個將帥');
     const side = parts[1].toLowerCase();
+    if (!['w', 'r', 'red', 'b', 'black'].includes(side)) throw new Error(`FEN 輪走方無效：${parts[1]}`);
     const turn = side === 'b' || side === 'black' ? 'black' : 'red';
     return { board, turn, winner: null, history: [], variant: 'standard', captures: { red: [], black: [] } };
   }
@@ -159,6 +165,7 @@
         let comment = '';
         i++;
         while (i < movetext.length && movetext[i] !== '}') comment += movetext[i++];
+        if (i >= movetext.length) throw new Error('棋譜註解未閉合');
         i++;
         events.push({ type: 'comment', value: comment.trim() });
       } else if (ch === ';') {
@@ -177,6 +184,7 @@
           else if (brace === 0 && c === ')') depth--;
           i++;
         }
+        if (depth > 0) throw new Error('棋譜變著未閉合');
       } else if (/\s/.test(ch)) {
         flush();
         i++;
@@ -195,7 +203,14 @@
   function cleanMoveToken(token) {
     let value = String(token || '').trim();
     if (!value) return '';
-    value = value.replace(/^\d+\.+/, '').replace(/^\.+/, '');
+    value = value
+      .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/[．。]/g, '.')
+      .replace(/…/g, '...')
+      .replace(/\s+/g, ' ').trim();
+    if (!value) return '';
+    value = value.replace(/^\d+\.+/, '').replace(/^\.+/, '').trim();
+    if (!value) return '';
     if (/^(?:1-0|0-1|1\/2-1\/2|\*)$/.test(value)) return '';
     if (/^\$\d+$/.test(value)) return '';
     value = value.replace(/[+#!?！？]+$/g, '');
@@ -206,7 +221,7 @@
     const raw = cleanMoveToken(token);
     if (!raw) return null;
     const legal = ai.legalMoves(state.board, state.turn, state.variant || 'standard');
-    const iccs = raw.match(/^([a-i])([0-9])([a-i])([0-9])$/i);
+    const iccs = raw.match(/^([a-i])([0-9])[-–—]?([a-i])([0-9])$/i);
     if (iccs) {
       const from = { x: iccs[1].toLowerCase().charCodeAt(0) - 97, y: 9 - Number(iccs[2]) };
       const to = { x: iccs[3].toLowerCase().charCodeAt(0) - 97, y: 9 - Number(iccs[4]) };
