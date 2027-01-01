@@ -58,9 +58,9 @@
   });
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', async () => {
+    async function registerServiceWorker() {
       try {
-        const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
         if (registration.waiting) showUpdate(registration);
         registration.addEventListener('updatefound', () => {
           const worker = registration.installing;
@@ -68,10 +68,13 @@
             if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdate(registration);
           });
         });
+        registration.update().catch(() => {});
       } catch (error) {
         console.warn('PWA registration failed', error);
       }
-    });
+    }
+    if (document.readyState === 'complete') registerServiceWorker();
+    else window.addEventListener('load', registerServiceWorker, { once: true });
     // The first install may claim a tab during an active match.
     let controlled = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener('controllerchange', () => {

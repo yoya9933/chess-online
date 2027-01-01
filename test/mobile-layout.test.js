@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assertCurrentShell } from '../scripts/assertions.js';
 
+const indexHtml = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const loader = readFileSync(new URL('../public/enhancements-loader.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../public/responsive.css', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
 const browser = readFileSync(new URL('../e2e/browser-smoke.sh', import.meta.url), 'utf8');
 
 test('responsive stylesheet is the single final mobile layer', () => {
-  assert.ok(loader.indexOf('responsive.css') > loader.indexOf('solo-setup.css'));
+  assert.ok(indexHtml.indexOf('/responsive.css') > indexHtml.indexOf('/solo-setup.css'));
+  assert.doesNotMatch(indexHtml, /mobile-hardening\.css/);
   assert.doesNotMatch(loader, /mobile-hardening\.css/);
 });
 

@@ -2,12 +2,15 @@
   const joinCard = document.querySelector('.join-card');
   if (!joinCard) return;
 
-  const button = document.createElement('button');
-  button.id = 'recent-games';
-  button.type = 'button';
-  button.className = 'secondary recent-games-button';
-  button.textContent = '最近對局';
-  joinCard.appendChild(button);
+  let button = document.querySelector('#recent-games');
+  if (!button) {
+    button = document.createElement('button');
+    button.id = 'recent-games';
+    button.type = 'button';
+    button.className = 'secondary recent-games-button';
+    button.textContent = '最近對局';
+    joinCard.appendChild(button);
+  }
 
   const modal = document.createElement('div');
   modal.id = 'history-modal';
