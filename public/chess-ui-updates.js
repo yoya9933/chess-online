@@ -106,11 +106,15 @@
   versionLink.href = "https://github.com/yoya9933/chess-online";
   versionLink.target = "_blank";
   versionLink.rel = "noreferrer";
-  versionLink.textContent = "v1.0.0";
+  versionLink.textContent = "";
   versionLink.setAttribute("aria-label", "查看目前網站版本");
   Object.assign(versionLink.style, {
     marginLeft: "auto",
     marginRight: "18px",
+    minWidth: "118px",
+    minHeight: "14px",
+    textAlign: "right",
+    visibility: "hidden",
     color: "#9e9588",
     textDecoration: "none",
     fontFamily: "monospace",
@@ -120,19 +124,27 @@
   });
   header.insertBefore(versionLink, connection);
 
-  fetch("/version.json", { cache: "no-store" })
-    .then((response) => response.ok ? response.json() : Promise.reject(new Error("version metadata unavailable")))
+  if (!window.__chuheVersionPromise) {
+    window.__chuheVersionPromise = fetch("/version.json", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null);
+  }
+
+  window.__chuheVersionPromise
     .then((metadata) => {
-      const version = String(metadata.version || "1.0.0");
+      if (!metadata) return;
+      const version = String(metadata.version || "");
       const commit = String(metadata.commit || "");
       const isCommit = /^[0-9a-f]{7,40}$/i.test(commit);
       const shortCommit = isCommit ? commit.slice(0, 7) : "";
-      versionLink.textContent = `v${version}${shortCommit ? ` · ${shortCommit}` : ""}`;
+      if (!version && !shortCommit) return;
+      versionLink.textContent = `${version ? `v${version}` : ""}${version && shortCommit ? " · " : ""}${shortCommit}`;
       if (isCommit) versionLink.href = `https://github.com/yoya9933/chess-online/commit/${commit}`;
       const deployedAt = metadata.deployedAt ? new Date(metadata.deployedAt) : null;
       versionLink.title = deployedAt && !Number.isNaN(deployedAt.getTime())
         ? `版本 v${version} · 部署 ${deployedAt.toLocaleString("zh-TW", { hour12: false })}`
         : `版本 v${version}`;
+      versionLink.style.visibility = "visible";
     })
     .catch(() => {});
 })();

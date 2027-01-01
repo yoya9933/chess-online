@@ -21,7 +21,11 @@ for _ in $(seq 1 40); do
   if curl -fsS "$BASE/" >/dev/null 2>&1; then break; fi
   sleep 0.5
 done
-curl -fsS "$BASE/" >/dev/null
+INITIAL_HTML="${RUNNER_TEMP:-/tmp}/chuhe-initial.html"
+curl -fsS "$BASE/" >"$INITIAL_HTML"
+for asset in '/accessibility.css' '/solo-setup.css' '/responsive.css' '/stage.css' 'id="recent-games"'; do
+  grep -q "$asset" "$INITIAL_HTML"
+done
 curl -fsS "$BASE/manifest.webmanifest" | grep -q '楚河棋局'
 
 BROWSER=""

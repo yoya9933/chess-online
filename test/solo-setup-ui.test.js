@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assertCurrentShell } from '../scripts/assertions.js';
 
+const indexHtml=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 const loader=readFileSync(new URL('../public/enhancements-loader.js',import.meta.url),'utf8');
 const styles=readFileSync(new URL('../public/solo-setup.css',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../public/sw.js',import.meta.url),'utf8');
 
 test('solo setup loads after match panel and before final responsive rules',()=>{
-  assert.match(loader,/solo-setup\.css/);
-  assert.ok(loader.indexOf('solo-setup.css')>loader.indexOf('match-panel.css'));
-  assert.ok(loader.indexOf('responsive.css')>loader.indexOf('solo-setup.css'));
+  assert.match(indexHtml,/<link rel="stylesheet" href="\/solo-setup\.css">/);
+  assert.match(loader,/match-panel\.css[\s\S]*href\^="\/solo-setup\.css"/);
+  assert.ok(indexHtml.indexOf('/responsive.css')>indexHtml.indexOf('/solo-setup.css'));
 });
 
 test('name room and AI difficulty share the dark tech field treatment',()=>{

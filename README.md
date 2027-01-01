@@ -5,7 +5,7 @@
 **科技風線上中國象棋平台 — 支援雙人即時聯機、單機 AI、揭棋、棋鐘 2.0、棋譜回放與沙盤推演**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-chuhe--xiangqi--online-0ea5e9?style=for-the-badge&logo=cloudflare&logoColor=white)](https://chuhe-xiangqi-online.sean8411.workers.dev)
-![Version](https://img.shields.io/badge/version-v1.24.5-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.24.6-6366f1?style=flat-square)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflareworkers&logoColor=white)
 ![Cloudflare D1](https://img.shields.io/badge/Cloudflare%20D1-SQLite-F38020?style=flat-square&logo=cloudflare&logoColor=white)
 ![WebSocket](https://img.shields.io/badge/Durable%20Objects-WebSocket-14b8a6?style=flat-square)
