@@ -105,7 +105,7 @@
   const opposite = (c) => c === 'red' ? 'black' : 'red';
   // Search never mutates untouched pieces, so copying the ten row arrays is enough.
   const clone = (b) => b.map((r) => r.slice());
-  const inside = (p) => p && p.x >= 0 && p.x < 9 && p.y >= 0 && p.y < 10;
+  const inside = (p) => Number.isInteger(p?.x) && Number.isInteger(p?.y) && p.x >= 0 && p.x < 9 && p.y >= 0 && p.y < 10;
   const now = () => globalThis.performance?.now?.() ?? Date.now();
   const moveKey = (m) => `${m.from.y}${m.from.x}${m.to.y}${m.to.x}`;
   const sameMoveKey = (m, key) => Boolean(m && key && moveKey(m) === key);
@@ -257,7 +257,7 @@
     return out;
   }
 
-  function moves(b, color, variant = 'standard') {
+  function moves(b, color, variant = 'standard', firstOnly = false) {
     const out = [];
     for (let y = 0; y < 10; y++) {
       for (let x = 0; x < 9; x++) {
@@ -266,11 +266,12 @@
         for (const to of candidateTargets(b, x, y, variant)) {
           if (!legal(color, from, to, b, variant)) continue;
           const capture = b[to.y][to.x];
+          if (firstOnly) return true;
           out.push({ from, to, capture: capture ? pieceValue(capture) : 0 });
         }
       }
     }
-    return out;
+    return firstOnly ? false : out;
   }
 
   function pstValue(p, x, y) {
@@ -329,7 +330,7 @@
     ctx.nodes++;
     if (quiescence) ctx.qNodes++;
     if (ctx.nodes >= ctx.profile.nodeLimit) throw SEARCH_ABORT;
-    if ((ctx.nodes & 63) === 0 && now() >= ctx.deadline) throw SEARCH_ABORT;
+    if (now() >= ctx.deadline) throw SEARCH_ABORT;
   }
 
   function storeTT(ctx, key, entry) {
@@ -371,6 +372,8 @@
     visit(ctx, true);
     const maximizing = turn === perspective;
     const checked = inCheck(turn, b, variant);
+    // Stalemate is a loss in Xiangqi, even at a quiet leaf or a cutoff.
+    if (!moves(b, turn, variant, true)) return mateScore(turn, perspective, ply);
     const standPat = evaluate(b, perspective, variant);
 
     if (!checked) {
@@ -410,6 +413,11 @@
     return best;
   }
 
+  // Store mate distances relative to the node, not the path used to reach it.
+  function adjustMate(score, ply) {
+    return Math.abs(score) >= MATE - 100 ? score + Math.sign(score) * ply : score;
+  }
+
   function search(b, turn, perspective, variant, depth, alpha, beta, ctx, ply) {
     visit(ctx);
     if (depth <= 0) return quiescence(b, turn, perspective, variant, alpha, beta, ctx, ctx.profile.quiescenceDepth, ply);
@@ -424,10 +432,11 @@
       ttBestKey = cached.bestMove || '';
       if (cached.depth >= depth) {
         ctx.ttHits++;
-        if (cached.flag === 'EXACT') return cached.score;
-        if (cached.flag === 'LOWER') alpha = Math.max(alpha, cached.score);
-        else if (cached.flag === 'UPPER') beta = Math.min(beta, cached.score);
-        if (alpha >= beta) return cached.score;
+        const score = adjustMate(cached.score, -ply);
+        if (cached.flag === 'EXACT') return score;
+        if (cached.flag === 'LOWER') alpha = Math.max(alpha, score);
+        else if (cached.flag === 'UPPER') beta = Math.min(beta, score);
+        if (alpha >= beta) return score;
       }
     }
 
@@ -453,7 +462,7 @@
     }
 
     const flag = best <= alphaOriginal ? 'UPPER' : best >= betaOriginal ? 'LOWER' : 'EXACT';
-    storeTT(ctx, key, { depth, score: best, flag, bestMove: moveKey(bestMove) });
+    storeTT(ctx, key, { depth, score: adjustMate(best, ply), flag, bestMove: moveKey(bestMove) });
     return best;
   }
 
@@ -470,12 +479,13 @@
     const scored = [];
 
     for (const item of ordered) {
-      const score = search(item.next, opposite(color), color, variant, depth - 1, alpha, beta, ctx, 1);
+      const score = search(item.next, opposite(color), color, variant, depth - 1, ctx.profile.randomTop > 1 ? -Infinity : alpha, beta, ctx, 1);
       scored.push({ move: item.move, score });
       if (score > bestScore) {
         bestScore = score;
         bestMove = item.move;
       }
+      if (bestScore === MATE - 1) break;
       alpha = Math.max(alpha, bestScore);
     }
 
@@ -522,7 +532,17 @@
       return null;
     }
 
+    // Always test direct wins before expensive capture sequences exhaust the budget.
     let bestMove = legal[0];
+    for (const move of legal) {
+      if (now() >= ctx.deadline) break;
+      if (!moves(apply(board, move), opposite(color), variant, true)) {
+        lastSearchStats = { difficulty, maxDepth: profile.maxDepth, completedDepth: 1, nodes: 1,
+          qNodes: 0, ttHits: 0, ttMoveUses: 0, ttStores: 0, ttSize: 0, cutoffs: 0,
+          elapsedMs: now() - start, score: MATE - 1, aborted: false, moveGenerator: 'piece-directed' };
+        return move;
+      }
+    }
     let bestScore = -Infinity;
     let completedDepth = 0;
     let lastScored = legal.map((move) => ({ move, score: -Infinity }));
@@ -549,12 +569,12 @@
       }
     }
 
-    if (difficulty === 'easy' && lastScored.length > 1) {
+    if (difficulty === 'easy' && completedDepth && Math.abs(bestScore) < MATE - 100 && lastScored.length > 1) {
       const candidates = lastScored.slice(0, Math.min(profile.randomTop, lastScored.length)).map((entry) => ({
         ...entry,
         noisyScore: entry.score + (Math.random() - 0.5) * profile.randomJitter
       })).sort((a, b) => b.noisyScore - a.noisyScore);
-      bestMove = candidates[Math.floor(Math.random() * Math.min(profile.randomTop, candidates.length))]?.move || bestMove;
+      bestMove = candidates[0]?.move || bestMove;
     }
 
     lastSearchStats = {
@@ -580,6 +600,7 @@
     chooseMove,
     evaluate,
     legalMoves: moves,
+    legalMove: legal,
     isInCheck: inCheck,
     applyMove: apply,
     getLastSearchStats: () => lastSearchStats ? { ...lastSearchStats } : null,

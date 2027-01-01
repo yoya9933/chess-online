@@ -23,12 +23,13 @@
     if (connection) connection.innerHTML = "<i></i> SANDBOX";
   }
 
-  window.ChuheAppEvents.on('beforePoll', () => !sandboxActive);
   window.ChuheAppEvents.on('render', applySandboxPresentation);
   window.ChuheAppEvents.on('renderSandbox', () => board.classList.toggle("sandbox-frame", sandboxActive));
 
   window.ChuheSandbox = {
   enter() {
+    if (movePending) return;
+    stopAi();
     if (!replayActive) liveState = cloneState(state);
     replayActive = false;
     const initialSnapshot = cloneState(state);
@@ -74,7 +75,7 @@
     }
 
     if (connection) connection.innerHTML = "<i></i> 重新同步中";
-    void pollRoom();
+    void window.xiangqiPerformance.forceSync();
   } };
 
   enterButton.onclick = enterSandbox;

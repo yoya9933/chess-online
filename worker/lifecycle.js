@@ -37,9 +37,10 @@ async function releaseExpiredSeats(db, room, now, preserveToken = '') {
   if (room.red_token && room.red_token !== preserveToken && Number(room.red_seen || 0) < cutoff) {
     const token = room.red_token;
     const result = await db.prepare(
-      'UPDATE rooms SET red_token = NULL, red_name = NULL, red_seen = NULL WHERE room_id = ? AND red_token = ? AND COALESCE(red_seen, 0) < ?',
-    ).bind(room.room_id, token, cutoff).run();
+      'UPDATE rooms SET red_token = NULL, red_name = NULL, red_seen = NULL, revision = revision + 1, undo_requested_by = NULL WHERE room_id = ? AND red_token = ? AND COALESCE(red_seen, 0) < ? AND revision = ?',
+    ).bind(room.room_id, token, cutoff, room.revision).run();
     if (result.meta?.changes) {
+      room.revision++;
       room.red_token = null;
       room.red_name = null;
       room.red_seen = null;
@@ -49,9 +50,10 @@ async function releaseExpiredSeats(db, room, now, preserveToken = '') {
   if (room.black_token && room.black_token !== preserveToken && Number(room.black_seen || 0) < cutoff) {
     const token = room.black_token;
     const result = await db.prepare(
-      'UPDATE rooms SET black_token = NULL, black_name = NULL, black_seen = NULL WHERE room_id = ? AND black_token = ? AND COALESCE(black_seen, 0) < ?',
-    ).bind(room.room_id, token, cutoff).run();
+      'UPDATE rooms SET black_token = NULL, black_name = NULL, black_seen = NULL, revision = revision + 1, undo_requested_by = NULL WHERE room_id = ? AND black_token = ? AND COALESCE(black_seen, 0) < ? AND revision = ?',
+    ).bind(room.room_id, token, cutoff, room.revision).run();
     if (result.meta?.changes) {
+      room.revision++;
       room.black_token = null;
       room.black_name = null;
       room.black_seen = null;
@@ -96,7 +98,12 @@ export async function decorateRoomResponse(request, env, response) {
 
   // GET /api/rooms already refreshes this heartbeat in handleGet.
   if (request.method !== 'GET') await refreshHeartbeat(env.DB, room, identity.token, now);
+  const beforeRelease = room.revision;
   await releaseExpiredSeats(env.DB, room, now, identity.token);
+  if (room.revision !== beforeRelease && data.revision === beforeRelease) {
+    data.revision = room.revision;
+    data.undoRequestedBy = null;
+  }
 
   data.players = lifecyclePlayers(room, now);
   data.lifecycle = {

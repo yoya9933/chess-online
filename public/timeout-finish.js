@@ -12,11 +12,11 @@
   }
 
   function localClockExpired() {
-    if (localMode || state?.result?.finished) return false;
+    if (localMode || sandboxActive || replayActive || setupActive || state?.result?.finished) return false;
     const clock = state?.clock;
-    if (!clock?.configured || !clock.started || !clock.runningSince || !['red', 'black'].includes(clock.active)) return false;
+    if (!clock?.configured || !clock.started || clock.runningSince == null || !['red', 'black'].includes(clock.active)) return false;
     if (platform.clock?.expiredLocally) return true;
-    const serverNow = Date.now() + Number(platform.clock?.serverOffset || 0);
+    const serverNow = platform.clock?.serverTime?.() ?? Date.now();
     const elapsed = Math.max(0, serverNow - Number(clock.runningSince));
     return Number(clock[`${clock.active}Ms`] || 0) - elapsed <= 0;
   }
@@ -90,7 +90,10 @@
     return true;
   });
 
-  window.addEventListener('chuhe:clock-expired-change', () => syncTimeoutFinish());
+  window.addEventListener('chuhe:clock-expired-change', event => {
+    if (!event.detail.expired && document.body.classList.contains('timeout-pending')) render();
+    else syncTimeoutFinish();
+  });
   runtime.render = syncTimeoutFinish;
   runtime.copy = timeoutCopy;
   syncTimeoutFinish();

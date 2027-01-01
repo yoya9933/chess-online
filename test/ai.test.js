@@ -147,7 +147,8 @@ test('standard solo AI opening book supports transpositions and repeated-game va
   assert.match(client, /function openingBookMove/);
   assert.match(client, /state\.variant \|\| 'standard'\) !== 'standard'/);
   assert.match(client, /difficulty === 'hard' \? 2 : difficulty === 'normal' \? 3/);
-  assert.match(client, /bookChoice \|\| globalThis\.ChuheAI\.chooseMove/);
+  assert.match(client, /if \(bookChoice\) return finishMove/);
+  assert.match(client, /new Worker\('\/ai-worker.js'\)/);
   assert.match(client, /source: 'opening-book'/);
   assert.match(client, /openingBookLines/);
 });
@@ -198,4 +199,75 @@ test('Jieqi simulation and evaluation never use the hidden true type before reve
   const b = AI.chooseMove(pawnSecret, 'red', 'jieqi', 'normal', options);
   assert.ok(a && b);
   assert.ok(sameMove(a, b));
+});
+function endgame() {
+  const b = Array.from({ length: 10 }, () => Array(9).fill(null));
+  b[0][4] = { t: 'K', c: 'black' };
+  b[9][5] = { t: 'K', c: 'red' };
+  return b;
+}
+
+test('quiet stalemate wins even on easy and before the first full iteration', () => {
+  const b = endgame();
+  b[3][2] = b[1][8] = { t: 'R', c: 'red' };
+  assert.equal(AI.legalMoves(b, 'black').length, 1);
+  const move = AI.chooseMove(b, 'red', 'standard', 'easy', { nodeLimit: 1, timeMs: 500 });
+  const next = AI.applyMove(b, move);
+  assert.equal(AI.legalMoves(next, 'black').length, 0);
+  assert.equal(AI.isInCheck('black', next), false);
+  assert.equal(AI.getLastSearchStats().score, 899999);
+});
+
+test('direct checkmate takes precedence over material at every difficulty', () => {
+  const b = endgame();
+  b[1][3] = b[1][8] = { t: 'R', c: 'red' };
+  b[7][8] = { t: 'C', c: 'black' };
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    const move = AI.chooseMove(b, 'red', 'standard', difficulty);
+    const next = AI.applyMove(b, move);
+    assert.equal(AI.isInCheck('black', next), true);
+    assert.equal(AI.legalMoves(next, 'black').length, 0);
+    assert.equal(AI.getLastSearchStats().score, 899999);
+  }
+});
+
+test('two-move win is forced against every reply and input remains intact', () => {
+  const b = endgame();
+  b[2][1] = { t: 'H', c: 'red' };
+  const before = structuredClone(b);
+  const move = AI.chooseMove(b, 'red', 'standard', 'normal', { maxDepth: 3, timeMs: 1000 });
+  assert.ok(sameMove(move, { from: { x:1,y:2 }, to: { x:3,y:3 } }));
+  assert.equal(AI.getLastSearchStats().score, 899997);
+  const next = AI.applyMove(b, move);
+  const replies = AI.legalMoves(next, 'black');
+  assert.ok(replies.length);
+  for (const reply of replies) {
+    const after = AI.applyMove(next, reply);
+    assert.ok(AI.legalMoves(after, 'red').some(m => !AI.legalMoves(AI.applyMove(after, m), 'black').length));
+  }
+  assert.deepEqual(b, before);
+});
+
+test('only safe defense avoids an immediate loss', () => {
+  const b = endgame();
+  b[2][0] = { t: 'R', c: 'red' };
+  b[3][4] = { t: 'H', c: 'red' };
+  const safe = AI.legalMoves(b, 'black').filter(m => {
+    const next = AI.applyMove(b, m);
+    return !AI.legalMoves(next, 'red').some(reply => !AI.legalMoves(AI.applyMove(next, reply), 'black').length);
+  });
+  assert.equal(safe.length, 1);
+  assert.ok(sameMove(AI.chooseMove(b, 'black', 'standard', 'normal', { maxDepth: 2, timeMs: 1000 }), safe[0]));
+});
+
+test('time and node cutoffs return a legal move with bounded work', () => {
+  const b = board();
+  for (const limits of [{ timeMs: 15 }, { nodeLimit: 5 }]) {
+    const choice = AI.chooseMove(b, 'red', 'standard', 'hard', { ...limits, maxDepth: 20 });
+    const stats = AI.getLastSearchStats();
+    assert.ok(AI.legalMoves(b, 'red').some(m => sameMove(choice, m)));
+    assert.equal(stats.aborted, true);
+    assert.ok(stats.elapsedMs < 250);
+    if (limits.nodeLimit) assert.ok(stats.nodes <= limits.nodeLimit);
+  }
 });

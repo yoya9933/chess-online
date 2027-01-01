@@ -3,7 +3,7 @@ import { requestJson } from './shared.js';
 const API_WINDOW_MS = 60_000;
 const MAX_API_BODY_BYTES = 128 * 1024;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,80}$/;
-const ROOM_PATTERN = /^[A-Z0-9]{1,6}$/;
+const ROOM_PATTERN = /^[A-Za-z0-9]{1,6}$/;
 const ACTIONS = new Set(['join', 'move', 'request-undo', 'respond-undo', 'restart', 'custom-setup']);
 const buckets = new Map();
 let lastSweep = 0;
@@ -71,7 +71,7 @@ export async function securityGate(request, requestContext) {
   if (url.pathname === '/api/health') return checkRateLimit(request, '', Date.now());
 
   if (url.pathname === '/api/realtime' && request.method === 'GET') {
-    const room = String(url.searchParams.get('room') || '').toUpperCase();
+    const room = String(url.searchParams.get('room') || '');
     if (!ROOM_PATTERN.test(room)) return jsonError('房間代碼無效', 400);
     return checkRateLimit(request, '', Date.now());
   }
@@ -83,23 +83,52 @@ export async function securityGate(request, requestContext) {
   if (limited) return limited;
 
   if (request.method === 'GET') {
-    const room = String(url.searchParams.get('room') || '').toUpperCase();
-    if (url.pathname === '/api/rooms' && !ROOM_PATTERN.test(room)) return jsonError('房間代碼無效', 400);
+    const room = String(url.searchParams.get('room') || '');
+    if (['/api/rooms', '/api/clock', '/api/watch'].includes(url.pathname) && !ROOM_PATTERN.test(room)) return jsonError('房間代碼無效', 400);
     return null;
   }
 
   if (request.method !== 'POST') return null;
   const contentType = request.headers.get('Content-Type') || '';
-  if (!contentType.toLowerCase().startsWith('application/json')) return jsonError('請求格式必須為 JSON', 415);
+  if (contentType.split(';')[0].trim().toLowerCase() !== 'application/json') return jsonError('請求格式必須為 JSON', 415);
   const length = Number(request.headers.get('Content-Length') || 0);
   if (length > MAX_API_BODY_BYTES) return jsonError('請求內容過大', 413);
 
   let body;
-  try { body = await requestJson(request, requestContext); } catch { return jsonError('JSON 格式無效', 400); }
-  const roomId = String(body?.roomId || '').toUpperCase();
+  try {
+    if (!length && request.body) {
+      // A streaming request may not advertise a Content-Length.
+      const reader = request.clone().body.getReader();
+      const decoder = new TextDecoder();
+      let bytes = 0, source = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > MAX_API_BODY_BYTES) {
+          void reader.cancel();
+          return jsonError('請求內容過大', 413);
+        }
+        source += decoder.decode(value, { stream: true });
+      }
+      body = JSON.parse(source + decoder.decode());
+      if (requestContext) requestContext.bodyPromise = Promise.resolve(body);
+    } else {
+      body = await requestJson(request, requestContext);
+    }
+  } catch { return jsonError('JSON 格式無效', 400); }
+  if (typeof body?.roomId !== 'string') return jsonError('房間代碼無效', 400);
+  if (body.revision !== undefined && (!Number.isSafeInteger(body.revision) || body.revision < 0)) return jsonError('棋局版本無效', 400);
+  const roomId = body.roomId;
   if (!ROOM_PATTERN.test(roomId)) return jsonError('房間代碼無效', 400);
-  if (url.pathname === '/api/rooms' && !ACTIONS.has(String(body?.action || ''))) return jsonError('未知操作', 400);
-  if (body?.name != null && String(body.name).length > 32) return jsonError('玩家名稱過長', 400);
+  if (url.pathname === '/api/rooms' && !ACTIONS.has(body.action)) return jsonError('未知操作', 400);
+  if (body.action != null && typeof body.action !== 'string') return jsonError('未知操作', 400);
+  if (url.pathname === '/api/change-side' && !['red', 'black'].includes(body.color)) return jsonError('陣營無效', 400);
+  if (body.action === 'join' && (
+    (body.preferredColor != null && !['red', 'black'].includes(body.preferredColor)) ||
+    (body.gameVariant != null && !['standard', 'jieqi'].includes(body.gameVariant))
+  )) return jsonError('陣營或規則無效', 400);
+  if (body.name != null && (typeof body.name !== 'string' || body.name.length > 32)) return jsonError('玩家名稱過長', 400);
   return null;
 }
 

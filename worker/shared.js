@@ -33,6 +33,13 @@ export async function getRoom(db, roomId) {
   return db.prepare('SELECT * FROM rooms WHERE room_id = ?').bind(roomId).first();
 }
 
+// Keep the committed position and seats for archival even if the room restarts
+// before the response middleware runs. Only the successful writer calls this.
+export function rememberResult(context, room, state) {
+  if (!context || !state.result?.finished) return;
+  context.finishedRoom = { ...room, revision: room.revision + 1, state: JSON.stringify(state) };
+}
+
 export function requestJson(request, context) {
   if (!context) return request.clone().json();
   context.bodyPromise ||= request.clone().json();

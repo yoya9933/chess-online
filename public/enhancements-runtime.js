@@ -221,7 +221,7 @@
   }
 
   async function reclaimSeat(preferredColor) {
-    if (reclaiming || localMode || !roomId || Date.now() - lastReclaimAttempt < 20_000) return;
+    if (window.ChuhePlatform?.spectating || reclaiming || localMode || !roomId || Date.now() - lastReclaimAttempt < 20_000) return;
     const session = readRoomSession();
     if (!session || session.roomId !== roomId) return;
     reclaiming = true;
@@ -240,15 +240,8 @@
         gameVariant: session.gameVariant || state.variant || 'standard',
         token: playerToken,
       });
-      stateRevision = data.revision;
-      myColor = data.color;
-      players = data.players || [];
-      if (data.state) state = data.state;
-      undoRequestedBy = data.undoRequestedBy || null;
-      selected = null;
-      renderPlayers();
-      render();
-      renderUndo();
+      if (localMode || data.roomId !== roomId || data.revision < stateRevision || window.ChuhePlatform?.spectating) return;
+      applyRemote(data);
       saveRoomSession(data);
       toast('已恢復對局席位');
     } catch (error) {

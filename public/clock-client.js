@@ -12,8 +12,8 @@
 
   function fmt(ms) {
     const safeMs = Math.max(0, Number(ms || 0));
-    if (safeMs < 60_000) {
-      const seconds = (safeMs / 1000).toFixed(1).padStart(4, '0');
+    if (safeMs <= 59_900) {
+      const seconds = (Math.ceil(safeMs / 100) / 10).toFixed(1).padStart(4, '0');
       return `0:${seconds}`;
     }
     const safe = Math.ceil(safeMs / 1000);
@@ -31,8 +31,31 @@
     }));
   }
 
+  // Keep countdowns on a monotonic clock between server samples. A wall
+  // clock adjustment must not turn a live game into a local timeout.
+  let anchor = null;
+  function sample(data, sentAt) {
+    if (!Number.isFinite(data.serverNow)) return;
+    const receivedAt = Date.now();
+    const rtt = receivedAt - sentAt;
+    if (rtt < 0 || (anchor && rtt > 3000)) return;
+    const sampleOffset = data.serverNow - ((sentAt + receivedAt) / 2);
+    const diff = sampleOffset - clockRuntime.serverOffset;
+    clockRuntime.serverOffset = !anchor || Math.abs(diff) > 1000 ? sampleOffset : clockRuntime.serverOffset + diff * 0.25;
+    clockRuntime.offsetReady = true;
+    clockRuntime.lastRttMs = rtt;
+    anchor = { server: receivedAt + clockRuntime.serverOffset, local: performance.now() };
+  }
+  function serverTime() {
+    return anchor ? anchor.server + performance.now() - anchor.local : Date.now();
+  }
+  clockRuntime.sample = sample;
+  clockRuntime.serverTime = serverTime;
+
   async function clockApi(method = 'GET', payload = {}) {
-    if (!roomId || localMode || clockRuntime.syncing) return null;
+    if (!roomId || localMode || myColor === 'spectator') return null;
+    if (clockRuntime.syncing && method === 'GET') return null;
+    const requestedRoom = roomId;
     clockRuntime.syncing = true;
     const sentAt = Date.now();
     try {
@@ -40,22 +63,20 @@
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json', 'X-Player-Token': playerToken },
-        body: method === 'POST' ? JSON.stringify({ roomId, ...payload }) : undefined,
+        body: method === 'POST' ? JSON.stringify({ roomId, revision: stateRevision, ...payload }) : undefined,
         cache: 'no-store',
       });
       const data = await response.json();
-      const receivedAt = Date.now();
       if (!response.ok) throw new Error(data.error || '棋鐘操作失敗');
-      if (data.serverNow) {
-        const sampleOffset = Number(data.serverNow) - ((sentAt + receivedAt) / 2);
-        clockRuntime.serverOffset = clockRuntime.offsetReady
-          ? (clockRuntime.serverOffset * 0.75) + (sampleOffset * 0.25)
-          : sampleOffset;
-        clockRuntime.offsetReady = true;
-        clockRuntime.lastRttMs = Math.max(0, receivedAt - sentAt);
+      if (localMode || roomId !== requestedRoom || data.revision < stateRevision) return null;
+      sample(data, sentAt);
+      if (data.revision > stateRevision) {
+        await window.xiangqiPerformance.forceSync();
+        return data;
       }
-      if (data.clock && state && data.revision >= stateRevision) state.clock = data.clock;
-      if (data.result?.finished && state) {
+      if (sandboxActive || replayActive || setupActive) return data;
+      if (data.clock) state.clock = data.clock;
+      if (data.result?.finished && !state.result?.finished) {
         state.result = data.result;
         state.winner = data.result.winner || 'draw';
         setExpiredLocally(false);
@@ -112,7 +133,7 @@
         button.disabled = true;
         await clockApi('POST', { action: 'configure', initialMs, incrementMs });
         toast('棋鐘已設定');
-        await pollRoom();
+        paintClock();
       } catch (error) {
         toast(error.message);
       } finally {
@@ -124,8 +145,8 @@
 
   function visibleRemaining(clock, color) {
     let value = Number(clock?.[`${color}Ms`] || 0);
-    if (clock?.started && clock.active === color && clock.runningSince && !state?.result?.finished) {
-      const serverNow = Date.now() + clockRuntime.serverOffset;
+    if (clock?.started && clock.active === color && clock.runningSince != null && !officialState()?.result?.finished) {
+      const serverNow = serverTime();
       value -= Math.max(0, serverNow - Number(clock.runningSince));
     }
     return Math.max(0, value);
@@ -141,9 +162,10 @@
       return;
     }
 
-    const clock = state?.clock;
+    const game = setupActive ? setupBase : officialState();
+    const clock = game?.clock;
     const configured = Boolean(clock?.configured);
-    const finished = Boolean(state?.result?.finished);
+    const finished = Boolean(game?.result?.finished);
     const red = configured ? visibleRemaining(clock, 'red') : 0;
     const black = configured ? visibleRemaining(clock, 'black') : 0;
     const redNode = document.querySelector('#clock-red');
@@ -160,14 +182,15 @@
     const expired = Boolean(configured && clock?.started && !finished && ['red', 'black'].includes(clock.active) && activeRemaining <= 0);
     setExpiredLocally(expired, expired ? clock.active : null);
 
-    const locked = Boolean(state?.clock?.started || state?.lastAction || (state?.history?.length || 0) > 1);
+    const locked = Boolean(finished || setupActive || sandboxActive || replayActive || clock?.started || game?.lastAction || (game?.history?.length || 0) > 1);
     panel.querySelector('#clock-config').classList.toggle('hidden', locked);
     const syncText = Number.isFinite(clockRuntime.lastRttMs) ? ` · 同步 ${Math.round(clockRuntime.lastRttMs)}ms` : '';
     panel.querySelector('#clock-note').textContent = configured
       ? `${Math.round(clock.initialMs / 60000)} 分鐘${clock.incrementMs ? ` + ${clock.incrementMs / 1000} 秒` : ''} · ${clock.started ? (finished ? '已結束' : '進行中') : '第一手後啟動'}${syncText}`
       : '未設定棋鐘';
 
-    if (isOnlinePlayer && expired && !clockRuntime.settleRequested) {
+    if (isOnlinePlayer && expired && !clockRuntime.settleRequested && performance.now() >= (clockRuntime.retryAt || 0)) {
+      clockRuntime.retryAt = performance.now() + 1000;
       clockRuntime.settleRequested = true;
       clockApi('GET').catch(() => {}).finally(() => { clockRuntime.settleRequested = false; });
     }

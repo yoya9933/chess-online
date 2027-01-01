@@ -19,3 +19,23 @@ test('security response adds browser hardening headers', () => {
   assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
   assert.match(response.headers.get('Content-Security-Policy') || '', /frame-ancestors 'none'/);
 });
+
+test('rejects invalid room aliases, unsupported colors and malformed revisions', async () => {
+  const headers = { 'X-Player-Token': crypto.randomUUID(), 'Content-Type': 'application/json' };
+  for (const room of ['ABC1234', 'A-B', 'ß', '']) {
+    for (const path of ['rooms','clock','watch','realtime']) {
+      const response = await securityGate(new Request('https://example.test/api/' + path + '?room=' + encodeURIComponent(room), { headers }));
+      assert.equal(response.status, 400);
+    }
+  }
+  for (const extra of [{ roomId: 123 }, { revision: -1 }, { revision: '0' }, { preferredColor:'white' }, { name:{} }]) {
+    const response = await securityGate(new Request('https://example.test/api/rooms', {
+      method: 'POST', headers, body: JSON.stringify({ action:'join', roomId:'ROOM', ...extra }),
+    }));
+    assert.equal(response.status, 400);
+  }
+  const tooLarge = new Request('https://example.test/api/rooms', {
+    method: 'POST', headers, body: JSON.stringify({ action:'move', roomId:'ROOM', extra:'棋'.repeat(45000) }),
+  });
+  assert.equal((await securityGate(tooLarge)).status, 413);
+});

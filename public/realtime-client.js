@@ -10,12 +10,19 @@
   function connectRealtime(){
     if(!roomId||localMode){closeSocket();return}if(realtime.socket&&activeRoom===roomId&&realtime.socket.readyState<2)return;if(realtime.socket)closeSocket();activeRoom=roomId;
     const protocol=location.protocol==='https:'?'wss:':'ws:';const role=myColor==='spectator'?'spectator':'player';const url=`${protocol}//${location.host}/api/realtime?room=${encodeURIComponent(roomId)}&role=${role}`;const socket=new WebSocket(url);realtime.socket=socket;
-    socket.addEventListener('open',()=>{realtime.attempts=0;setConnected(true);window.xiangqiPerformance?.forceSync?.()});
-    socket.addEventListener('message',(event)=>{let data=null;try{data=JSON.parse(event.data)}catch{}if(data?.type==='room-update')window.xiangqiPerformance?.forceSync?.()||pollRoom();if(data?.type==='presence')applyPresence(data)});
-    socket.addEventListener('close',()=>{if(realtime.socket===socket)realtime.socket=null;setConnected(false);realtime.attempts+=1;scheduleReconnect()});socket.addEventListener('error',()=>setConnected(false));
+    socket.addEventListener('open',()=>{
+      if(realtime.socket!==socket)return;
+      realtime.attempts=0;setConnected(true);window.xiangqiPerformance?.forceSync?.();
+    });
+    socket.addEventListener('message',(event)=>{if(realtime.socket!==socket)return;let data=null;try{data=JSON.parse(event.data)}catch{}if(data?.type==='room-update')window.xiangqiPerformance?.forceSync?.()||pollRoom();if(data?.type==='presence')applyPresence(data)});
+    socket.addEventListener('close',()=>{
+      if(realtime.socket!==socket)return;
+      realtime.socket=null;setConnected(false);realtime.attempts+=1;scheduleReconnect();
+    });
+    socket.addEventListener('error',()=>{if(realtime.socket===socket)setConnected(false)});
   }
   window.ChuheAppEvents.on('showGame', () => setTimeout(connectRealtime, 0));
   window.ChuheAppEvents.on('startLocal', closeSocket);
-  window.addEventListener('online',connectRealtime);window.addEventListener('offline',()=>setConnected(false));document.addEventListener('visibilitychange',()=>{if(!document.hidden)connectRealtime()});window.addEventListener('beforeunload',closeSocket);
+  window.addEventListener('online',connectRealtime);window.addEventListener('offline',closeSocket);document.addEventListener('visibilitychange',()=>{if(!document.hidden)connectRealtime()});window.addEventListener('beforeunload',closeSocket);
   realtime.connect=connectRealtime;realtime.close=closeSocket;if(roomId&&!localMode)connectRealtime();
 })();

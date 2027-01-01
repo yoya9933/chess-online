@@ -23,14 +23,15 @@
 
 ### 對戰與規則引擎
 - **標準象棋與揭棋**：完整伺服器權威棋規判定、和棋／認輸／長將裁決與 Chess Clock 2.0。
+- **重複局面**：單機與線上均以走棋後的局面計算，第三次出現相同局面與行棋方時，檢查兩輪內的每一手。單方連續將軍判負。長捉採保守判定，僅在單方持續追捉同一枚無根明子、該子每次都移走避捉且不能反吃時判負，排除將帥、兵卒與互捉。其餘重複局面判和。
 - **即時聯機與正式觀戰**：以 Cloudflare Durable Objects + WebSocket 即時推播棋步與事件，搭配 D1 權威狀態儲存與 polling fallback 處理斷線重連。
 - **Chess Clock 2.0 與超時結算**：支援 `10 / 20 / 30` 分鐘、`3+2`、`10+5` 與自訂時間控制；時間歸零即時鎖盤、播放專用音效並同步給觀戰者與歷史棋譜，重新開局時保留時間設定並重置雙方計時。
 - **Game State Hardening**：涵蓋悔棋、棋鐘、斷線重連、重開局與裁決流程的跨功能回歸測試。
 
 ### 單機 AI 3.2.1
-- **搜尋架構**：Iterative Deepening + Alpha-Beta 剪枝 + Transposition Table + Quiescence Search + Move Ordering + Piece-Square Tables + Piece-directed Move Generator。
+- **搜尋架構**：獨立 Web Worker 執行 Iterative Deepening + Alpha-Beta 剪枝 + Transposition Table + Quiescence Search + Move Ordering + Piece-Square Tables + Piece-directed Move Generator。
 - **三段難度配置**：搜尋上限為簡單 `2 ply`、普通 `6 ply`、困難 `9 ply`；普通／困難思考時間維持 `320ms`／`850ms`，透過更快的走法生成與低配置棋盤複製提升完成深度。
-- **標準象棋 Opening Book**：涵蓋中炮、屏風馬、仙人指路、飛相等常見開局定式，支援 **Transposition Matching**（即使著法順序不同或插入合法發展著也能重新接回定式），並記錄上一局選擇以降低重複開局。
+- **標準象棋 Opening Book**：涵蓋中炮、屏風馬、仙人指路、飛相等常見開局定式，支援 **Transposition Matching**（相同著法可交換順序，出現其他著法、吃子、被將軍或自訂開局時改用搜尋），並記錄上一局選擇以降低重複開局。
 - **長將保護**：比對實際棋譜歷史，重複將軍局面自動降權，準備形成第三次相同長將時優先改走其他合理著（真正將死照常成立）。
 - **搜尋除錯介面**：可在瀏覽器主控台透過 `ChuhePlatform.ai.lastSearch` 查看搜尋統計，並以 `ChuhePlatform.ai.lastDecision` 檢視決策來源（`opening-book`、`search`、`perpetual-check-guard` 及 `sequence`／`transposition` 命中類型）。
 

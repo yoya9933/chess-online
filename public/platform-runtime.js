@@ -8,6 +8,7 @@
       'draw-agreed': '協議和棋',
       repetition: '三次重複局面',
       'long-check': '長將循環判負',
+      'long-chase': '長捉循環判負',
       checkmate: '將死',
       'king-capture': '將帥被吃',
       'no-legal-move': '無合法著法',
@@ -30,7 +31,7 @@
         'Content-Type': 'application/json',
         'X-Player-Token': playerToken,
       },
-      body: JSON.stringify({ action, roomId, ...extra }),
+      body: JSON.stringify({ action, roomId, revision: stateRevision, ...extra }),
       cache: 'no-store',
     });
     let data = {};
@@ -41,7 +42,7 @@
       window.reportAppError?.(error);
       throw error;
     }
-    await pollRoom();
+    await window.xiangqiPerformance.forceSync();
     return data;
   }
 
@@ -59,7 +60,7 @@
 
   $('#draw-request').onclick = () => submit('request-draw', {}, '和棋請求已送出');
   $('#resign-game').onclick = () => {
-    if (confirm('確定要認輸並結束這盤棋嗎？')) submit('resign');
+    confirmAction('確定認輸？', '認輸後，本局將由對方獲勝。', '認輸', () => submit('resign'));
   };
   $('#draw-accept').onclick = () => submit('respond-draw', { accept: true });
   $('#draw-reject').onclick = () => submit('respond-draw', { accept: false }, '已拒絕和棋，繼續對局');

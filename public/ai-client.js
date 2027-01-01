@@ -4,6 +4,15 @@
   const BOOK_MEMORY_KEY = 'xiangqi-ai-opening-memory';
   let difficulty = localStorage.getItem(KEY) || 'normal';
   let lastDecision = null;
+  let lastSearch = null;
+  let pendingSearch = null;
+
+  function cancelSearch() {
+    if (!pendingSearch) return;
+    clearTimeout(pendingSearch.timer);
+    pendingSearch.worker.terminate();
+    pendingSearch = null;
+  }
   let openingMemory = {};
   try {
     const saved = JSON.parse(localStorage.getItem(BOOK_MEMORY_KEY) || '{}');
@@ -153,7 +162,7 @@
     const matches = Object.keys(OPENING_BOOK)
       .filter(Boolean)
       .map((line) => ({ line, keys: line.split(',') }))
-      .filter(({ keys }) => keys.every((key) => seen.has(key)));
+      .filter(({ keys }) => keys.length === played.length && keys.every((key) => seen.has(key)));
     if (!matches.length) return [];
     const specificity = Math.max(...matches.map(({ keys }) => keys.length));
     return matches.filter(({ keys }) => keys.length === specificity).map(({ line }) => line);
@@ -164,7 +173,10 @@
   }
   function openingBookMove(color) {
     if ((state.variant || 'standard') !== 'standard') return null;
-    const played = historyMoveKeys();
+    const start = state.history?.[0]?.position?.board || state.board;
+    if (positionSignature(start, 'red') !== positionSignature(initialState().board, 'red') ||
+        state.history?.some(entry => entry.position?.lastAction?.capture) ||
+        inCheck(color, state.board)) return null;
     const lines = matchedOpeningLines();
     if (!lines.length) return null;
     const merged = new Map();
@@ -237,18 +249,7 @@
     return repeats >= 2 || alternative.score >= originalScore - 120 ? alternative.move : choice;
   }
 
-  window.ChuheAIClient = {
-  makeMove() {
-    if (!localMode || sandboxActive || replayActive || setupActive || state.winner || state.turn === myColor) {
-      aiThinking = false;
-      render();
-      return;
-    }
-
-    const aiColor = state.turn;
-    const bookChoice = openingBookMove(aiColor);
-    const proposed = bookChoice || globalThis.ChuheAI.chooseMove(state.board, aiColor, state.variant || 'standard', difficulty);
-    if (!bookChoice) lastDecision = { source: 'search', move: proposed ? moveKey(proposed) : null };
+  function finishMove(proposed, aiColor) {
     const choice = avoidPerpetualCheck(proposed, aiColor);
     if (choice && proposed && !sameMove(choice, proposed)) lastDecision = { source: 'perpetual-check-guard', move: moveKey(choice) };
     if (!choice) {
@@ -261,13 +262,54 @@
     const { from, to } = choice;
     aiThinking = false;
     applyMove(from, to, { record: true, saveSandbox: false });
-  } };
+  }
+
+  function makeMove() {
+    cancelSearch();
+    if (!localMode || sandboxActive || replayActive || setupActive || state.winner || state.turn === myColor) {
+      aiThinking = false;
+      render();
+      return;
+    }
+    const position = state, aiColor = state.turn, variant = state.variant || 'standard';
+    const bookChoice = openingBookMove(aiColor);
+    lastSearch = null;
+    if (bookChoice) return finishMove(bookChoice, aiColor);
+
+    const settle = data => {
+      cancelSearch();
+      if (position !== state || !aiThinking || state.turn !== aiColor || myColor === aiColor ||
+          !localMode || sandboxActive || replayActive || setupActive || state.winner) return;
+      const legal = globalThis.ChuheAI.legalMoves(state.board, aiColor, variant);
+      let proposed = legal.find(move => sameMove(move, data?.move));
+      const valid = Boolean(proposed);
+      if (!proposed && legal.length) {
+        proposed = globalThis.ChuheAI.chooseMove(state.board, aiColor, variant, difficulty,
+          { maxDepth: 1, timeMs: 16, quiescenceDepth: 0 }) || legal[0];
+      }
+      lastSearch = valid ? data.stats : globalThis.ChuheAI.getLastSearchStats();
+      lastDecision = { source: valid ? 'search' : 'fallback', move: proposed ? moveKey(proposed) : null };
+      finishMove(proposed, aiColor);
+    };
+    try {
+      const worker = new Worker('/ai-worker.js');
+      const timeout = (globalThis.ChuheAI.profiles[difficulty]?.timeMs || 320) + 1000;
+      const done = data => { if (pendingSearch?.worker === worker) settle(data); };
+      pendingSearch = { worker, timer: setTimeout(() => done(null), timeout) };
+      worker.onmessage = event => done(event.data);
+      worker.onmessageerror = () => done(null);
+      worker.onerror = event => { event.preventDefault(); done(null); };
+      worker.postMessage({ board: state.board, color: aiColor, variant, difficulty });
+    } catch { settle(null); }
+  }
+
+  window.ChuheAIClient = { makeMove, cancelSearch };
 
   window.ChuhePlatform = window.ChuhePlatform || {};
   window.ChuhePlatform.ai = {
     get difficulty() { return difficulty; },
     get profiles() { return globalThis.ChuheAI.profiles; },
-    get lastSearch() { return globalThis.ChuheAI.getLastSearchStats?.() || null; },
+    get lastSearch() { return lastSearch ? { ...lastSearch } : null; },
     get lastDecision() { return lastDecision ? { ...lastDecision } : null; },
     get openingBookLines() { return Object.keys(OPENING_BOOK).length; },
     setDifficulty(value) {
