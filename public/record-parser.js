@@ -35,7 +35,7 @@
   }
 
   function snapshot(state) {
-    return {
+    const snapshot = {
       board: clone(state.board),
       turn: state.turn,
       winner: state.winner || null,
@@ -43,6 +43,25 @@
       variant: state.variant || 'standard',
       captures: clone(state.captures || { red: [], black: [] })
     };
+    if (state.result) snapshot.result = clone(state.result);
+    return snapshot;
+  }
+
+  function resultOutcome(result) {
+    if (result === '1-0') return { winner: 'red', loser: 'black' };
+    if (result === '0-1') return { winner: 'black', loser: 'red' };
+    if (result === '1/2-1/2') return { winner: 'draw', loser: null };
+    return null;
+  }
+
+  function declaredResultType(termination, outcome, boardWinner) {
+    const raw = String(termination || '').trim().toLowerCase();
+    if (raw === 'agreed' || raw === 'agreement') return 'draw-agreed';
+    if (raw === 'resignation') return 'resign';
+    if (raw) return raw;
+    if (outcome.winner === 'draw') return 'draw-agreed';
+    if (boardWinner === outcome.winner) return 'checkmate';
+    return 'resign';
   }
 
   function notationNumber(color, value) {
@@ -178,6 +197,10 @@
         i++;
         while (i < movetext.length && depth > 0) {
           const c = movetext[i];
+          if (brace === 0 && c === ';') {
+            while (i < movetext.length && movetext[i] !== '\n') i++;
+            continue;
+          }
           if (c === '{') brace++;
           else if (c === '}' && brace > 0) brace--;
           else if (brace === 0 && c === '(') depth++;
@@ -285,12 +308,18 @@
     const annotations = {};
     const events = tokenizeMovetext(extractMovetext(source));
     let moveCount = 0;
+    let movetextResult = '';
     for (const event of events) {
       if (event.type === 'comment') {
         if (event.value) annotations[moveCount] = event.value;
         continue;
       }
       const raw = event.value;
+      const terminalResult = String(raw || '').trim();
+      if (/^(?:1-0|0-1|1\/2-1\/2|\*)$/.test(terminalResult)) {
+        movetextResult = terminalResult;
+        continue;
+      }
       const cleaned = cleanMoveToken(raw);
       if (!cleaned) continue;
       if (/^\d+\.+$/.test(raw)) continue;
@@ -302,8 +331,23 @@
       moveCount++;
     }
     if (!moveCount) throw new Error('棋譜中沒有可解析的著法');
-    const result = headers.Result || (state.winner === 'red' ? '1-0' : state.winner === 'black' ? '0-1' : '*');
+    const headerResult = String(headers.Result || '').trim();
+    const declaredResult = resultOutcome(headerResult) ? headerResult : resultOutcome(movetextResult) ? movetextResult : '';
+    const boardWinner = state.winner;
+    const outcome = resultOutcome(declaredResult);
+    if (outcome) state.winner = outcome.winner;
+    const result = declaredResult || (state.winner === 'red' ? '1-0' : state.winner === 'black' ? '0-1' : state.winner === 'draw' ? '1/2-1/2' : '*');
     const resultText = headers.ResultText || (state.winner === 'red' ? '紅方勝' : state.winner === 'black' ? '黑方勝' : result === '1/2-1/2' ? '和棋' : '未完局');
+    if (outcome) {
+      state.result = {
+        finished: true,
+        type: declaredResultType(headers.Termination, outcome, boardWinner),
+        winner: outcome.winner === 'draw' ? null : outcome.winner,
+        loser: outcome.loser,
+        resultText
+      };
+      if (state.history.length) state.history[state.history.length - 1].position = snapshot(state);
+    }
     const payload = {
       format: 'XQPGN/2',
       exportedAt: new Date().toISOString(),

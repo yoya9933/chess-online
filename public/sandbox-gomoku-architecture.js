@@ -32,7 +32,11 @@
     if (sandboxActive) return true;
     stopAi();
     if (replayActive) {
-      sandboxReplaySnapshot = { index: replayIndex, liveState: cloneState(liveState || state) };
+      sandboxReplaySnapshot = {
+        index: replayIndex,
+        liveState: cloneState(liveState || state),
+        revision: typeof stateRevision === "number" ? stateRevision : null
+      };
     } else {
       sandboxReplaySnapshot = null;
       liveState = cloneState(state);
@@ -71,13 +75,15 @@
     if (sandboxReplaySnapshot) {
       const snapshot = sandboxReplaySnapshot;
       sandboxReplaySnapshot = null;
-      liveState = cloneState(snapshot.liveState);
+      const revisionChanged = snapshot.revision !== null && typeof stateRevision === "number" && stateRevision !== snapshot.revision;
+      const liveStateChanged = Boolean(liveState && snapshot.liveState && JSON.stringify(liveState) !== JSON.stringify(snapshot.liveState));
+      if (!revisionChanged && !liveStateChanged) liveState = cloneState(snapshot.liveState);
       const history = liveState?.history || [];
       replayActive = history.length > 1;
       replayIndex = Math.max(0, Math.min(snapshot.index, Math.max(0, history.length - 1)));
       state = history[replayIndex]?.position
         ? { ...cloneState(history[replayIndex].position), history: cloneState(history) }
-        : cloneState(snapshot.liveState);
+        : cloneState(liveState || snapshot.liveState);
     } else {
       state = cloneState(liveState || state);
       liveState = null;

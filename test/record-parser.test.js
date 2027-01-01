@@ -127,3 +127,38 @@ test('unterminated comments and variations fail instead of swallowing moves', ()
   assert.throws(() => parse('炮二平五 (炮二平五'), /變著未閉合/);
   assert.throws(() => parse('炮二平五 ({unfinished) 馬8進7'), /未閉合/);
 });
+
+test('PGN declared results update final and replay state for resignation and agreed draw', () => {
+  const resigned = parse('[Result "0-1"]\n[Termination "resign"]\n\n1. h2e2 h7e7 0-1');
+  assert.equal(resigned.payload.metadata.result, '0-1');
+  assert.equal(resigned.payload.finalState.winner, 'black');
+  assert.deepEqual(resigned.payload.finalState.result, {
+    finished: true,
+    type: 'resign',
+    winner: 'black',
+    loser: 'red',
+    resultText: '黑方勝',
+  });
+  assert.equal(resigned.payload.history.at(-1).position.winner, 'black');
+  assert.equal(resigned.payload.history.at(-1).position.result?.finished, true);
+  const agreed = parse('[Result "1/2-1/2"]\n[Termination "agreed"]\n\n1. h2e2 h7e7 1/2-1/2');
+  assert.equal(agreed.payload.metadata.result, '1/2-1/2');
+  assert.equal(agreed.payload.finalState.winner, 'draw');
+  assert.equal(agreed.payload.finalState.result?.finished, true);
+  assert.equal(agreed.payload.finalState.result?.winner, null);
+  assert.equal(agreed.payload.finalState.result?.loser, null);
+  assert.equal(agreed.payload.finalState.result?.type, 'draw-agreed');
+  assert.equal(agreed.payload.finalState.result?.resultText, '和棋');
+  assert.equal(agreed.payload.history.at(-1).position.winner, 'draw');
+  const movetextOnly = parse('1. h2e2 h7e7 0-1');
+  assert.equal(movetextOnly.payload.metadata.result, '0-1');
+  assert.equal(movetextOnly.payload.finalState.winner, 'black');
+  assert.equal(movetextOnly.payload.finalState.result?.type, 'resign');
+});
+
+test('semicolon comments inside variations ignore unmatched delimiters', () => {
+  const parsed = parse('1. h2e2 (1. b0c2 ; ) } ( ( {\n1... h7e7) h7e7 *');
+  assert.equal(parsed.payload.history.length, 3);
+  assert.deepEqual(parsed.payload.history.map((item) => item.label), ['開局', '炮二平五', '砲８平５']);
+  assert.equal(parsed.payload.metadata.result, '*');
+});
