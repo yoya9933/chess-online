@@ -162,8 +162,8 @@ let myColor = "spectator", roomId = "", selected = null, players = [];
 let state = initialState();
 let lastMove = null;
 let undoRequestedBy = null, undoBusy = false, movePending = false, aiTimer;
-let sandboxActive = false, liveState = null, sandboxHistory = [], sandboxIndex = 0;
-let replayActive = false, replayIndex = 0;
+let sandboxActive = false, liveState = null, sandboxHistory = [], sandboxIndex = 0, sandboxReplaySnapshot = null;
+let replayActive = false, replayIndex = 0, recordLoaded = false;
 let localMode = false, aiThinking = false;
 let setupActive = false, setupBase = null;
 let soundEnabled = localStorage.getItem("xiangqi-sound") !== "off";
@@ -286,7 +286,7 @@ function render(){
     cell.onclick=()=>clickCell(y,x,isTarget);boardEl.appendChild(cell);
   }));
   const colorName=state.turn==="red"?"紅方":"黑方";
-  $("#status").textContent=setupActive?"自訂棋局 · 選擇棋子後點擊棋盤放置":replayActive?`棋譜回放 · 第 ${replayIndex}/${Math.max(0,(liveState?.history?.length||1)-1)} 手`:sandboxActive?`沙盤推演 · ${colorName}試走`:state.winner?`${state.winner==="red"?"紅方":"黑方"}勝出`:(aiThinking?"電腦思考中…":!localMode&&players.length<2?"等待棋友加入…":inCheck(state.turn,state.board)?`${colorName}被將軍`:`${colorName}行棋`);
+  $("#status").textContent=setupActive?"自訂棋局 · 選擇棋子後點擊棋盤放置":replayActive?`棋譜回放 · 第 ${replayIndex}/${Math.max(0,(liveState?.history?.length||1)-1)} 手`:sandboxActive?`沙盤推演 · ${colorName}試走`:state.winner==="draw"?"和棋":state.winner?`${state.winner==="red"?"紅方":"黑方"}勝出`:(aiThinking?"電腦思考中…":!localMode&&players.length<2?"等待棋友加入…":inCheck(state.turn,state.board)?`${colorName}被將軍`:`${colorName}行棋`);
   renderReplay();
   renderUndo();
   window.ChuheAppEvents.emit('renderCaptured');
@@ -542,27 +542,33 @@ function exitSandbox(){
 }
 function officialState(){return (sandboxActive||replayActive)?liveState:state}
 function renderReplay(){
-  const official=officialState(),history=official?.history||[],available=Boolean(official?.winner&&history.length>1);
+  const official=officialState(),history=official?.history||[],available=Boolean(!sandboxActive&&history.length>1&&(official?.winner||official?.result?.finished||replayActive||recordLoaded));
   $("#replay-panel").classList.toggle("hidden",!available);
   if(!available)return;
-  $("#replay-label").textContent=replayActive?`${replayIndex===0?"開局":history[replayIndex].label}（${replayIndex}/${history.length-1}）`:`共 ${history.length-1} 手，對局已可回放`;
+  const safeIndex=Math.max(0,Math.min(Number.isFinite(Number(replayIndex))?Math.trunc(Number(replayIndex)):0,history.length-1));
+  $("#replay-label").textContent=replayActive?`${safeIndex===0?"開局":history[safeIndex]?.label||"—"}（${safeIndex}/${history.length-1}）`:`共 ${history.length-1} 手，對局已可回放`;
   $("#replay-start").classList.toggle("hidden",replayActive);
   ["#replay-prev","#replay-next","#replay-sandbox","#replay-exit"].forEach(id=>$(id).classList.toggle("hidden",!replayActive));
-  $("#replay-prev").disabled=!replayActive||replayIndex===0;
-  $("#replay-next").disabled=!replayActive||replayIndex>=history.length-1;
+  $("#replay-prev").disabled=!replayActive||safeIndex===0;
+  $("#replay-next").disabled=!replayActive||safeIndex>=history.length-1;
   window.ChuheAppEvents.emit('renderReplay');
 }
 function startReplay(){
-  liveState=cloneState(state);replayActive=true;replayIndex=0;selected=null;state={...cloneState(liveState.history[0].position),history:cloneState(liveState.history)};render();renderUndo();renderSandbox();
+  const history=state?.history||[];
+  if(replayActive||sandboxActive||history.length<2)return false;
+  liveState=cloneState(state);replayActive=true;replayIndex=0;selected=null;state={...cloneState(liveState.history[0].position),history:cloneState(liveState.history)};render();renderUndo();renderSandbox();return true;
 }
 function stepReplay(delta){
   jumpToReplay(replayIndex+delta);
 }
 function jumpToReplay(index){
   const history=liveState?.history||[];
-  if(!history.length)return;
-  const next=Math.max(0,Math.min(Number(index),history.length-1));
-  replayIndex=next;state={...cloneState(history[next].position),history:cloneState(history)};selected=null;lastMove=null;render();
+  if(!history.length)return false;
+  const numeric=Number(index);
+  if(!Number.isFinite(numeric))return false;
+  const next=Math.max(0,Math.min(Math.trunc(numeric),history.length-1));
+  if(!history[next]?.position)return false;
+  replayIndex=next;state={...cloneState(history[next].position),history:cloneState(history)};selected=null;lastMove=null;render();return true;
 }
 function exitReplay(){replayActive=false;state=cloneState(liveState||state);liveState=null;replayIndex=0;selected=null;lastMove=null;render();renderUndo();renderSandbox();scheduleAiMove()}
 function escapeHtml(v){const d=document.createElement("div");d.textContent=v;return d.innerHTML}
@@ -610,7 +616,7 @@ socket.on("moved",data=>{
       priorRequest===myColor?"對方拒絕悔棋":"已拒絕悔棋");
   }
 });
-socket.on("restarted",()=>{undoRequestedBy=null;sandboxActive=false;replayActive=false;liveState=null;lastMove=null;state=initialState();selected=null;render();renderSandbox()});
+socket.on("restarted",()=>{undoRequestedBy=null;sandboxActive=false;replayActive=false;recordLoaded=false;liveState=null;sandboxReplaySnapshot=null;lastMove=null;state=initialState();selected=null;render();renderSandbox()});
 function updateEntryMode(){
   const mode=document.querySelector('input[name="game-mode"]:checked')?.value||"online",roomField=$("#room"),roomEntry=document.querySelector(".room-entry"),submit=$("#join-submit"),help=$("#room-help");
   roomEntry.classList.toggle("hidden",mode==="solo");roomField.required=mode==="watch";

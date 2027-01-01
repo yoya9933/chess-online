@@ -22,34 +22,53 @@
   const OPENING_BOOK = Object.freeze({
     '': [
       { key: '7774', weight: 40, name: '炮二平五' },
-      { key: '9776', weight: 28, name: '馬二進三' },
-      { key: '6252', weight: 18, name: '兵七進一' },
-      { key: '9674', weight: 10, name: '相三進五' },
-      { key: '7174', weight: 4, name: '炮八平五' }
+      { key: '9776', weight: 26, name: '馬二進三' },
+      { key: '6252', weight: 17, name: '兵七進一' },
+      { key: '9674', weight: 9, name: '相三進五' },
+      { key: '7174', weight: 4, name: '炮八平五' },
+      { key: '6656', weight: 3, name: '兵三進一' },
+      { key: '7773', weight: 2, name: '炮二平六' }
     ],
     '7774': [
-      { key: '0726', weight: 52, name: '馬８進７' },
-      { key: '0122', weight: 28, name: '馬２進３' },
+      { key: '0726', weight: 48, name: '馬８進７' },
+      { key: '0122', weight: 25, name: '馬２進３' },
       { key: '2724', weight: 14, name: '炮８平５' },
-      { key: '3646', weight: 6, name: '卒７進１' }
+      { key: '2124', weight: 6, name: '炮２平５' },
+      { key: '3646', weight: 7, name: '卒７進１' }
     ],
     '9776': [
-      { key: '0726', weight: 48, name: '馬８進７' },
-      { key: '3646', weight: 24, name: '卒７進１' },
-      { key: '2724', weight: 18, name: '炮８平５' },
-      { key: '0122', weight: 10, name: '馬２進３' }
+      { key: '0726', weight: 44, name: '馬８進７' },
+      { key: '3646', weight: 22, name: '卒７進１' },
+      { key: '2724', weight: 17, name: '炮８平５' },
+      { key: '0122', weight: 12, name: '馬２進３' },
+      { key: '3242', weight: 5, name: '卒３進１' }
     ],
     '6252': [
-      { key: '0726', weight: 42, name: '馬８進７' },
-      { key: '3646', weight: 30, name: '卒７進１' },
-      { key: '2724', weight: 18, name: '炮８平５' },
-      { key: '0122', weight: 10, name: '馬２進３' }
+      { key: '0726', weight: 40, name: '馬８進７' },
+      { key: '3646', weight: 28, name: '卒７進１' },
+      { key: '2724', weight: 16, name: '炮８平５' },
+      { key: '0122', weight: 11, name: '馬２進３' },
+      { key: '3242', weight: 5, name: '卒３進１' }
+    ],
+    '6656': [
+      { key: '0726', weight: 36, name: '馬８進７' },
+      { key: '0122', weight: 30, name: '馬２進３' },
+      { key: '3646', weight: 18, name: '卒７進１' },
+      { key: '3242', weight: 10, name: '卒３進１' },
+      { key: '2747', weight: 6, name: '炮８進２' }
+    ],
+    '7773': [
+      { key: '0726', weight: 38, name: '馬８進７' },
+      { key: '0122', weight: 28, name: '馬２進３' },
+      { key: '3646', weight: 20, name: '卒７進１' },
+      { key: '2724', weight: 14, name: '炮８平５' }
     ],
     '9674': [
-      { key: '2724', weight: 38, name: '炮８平５' },
-      { key: '0726', weight: 34, name: '馬８進７' },
+      { key: '2724', weight: 36, name: '炮８平５' },
+      { key: '0726', weight: 30, name: '馬８進７' },
       { key: '3646', weight: 18, name: '卒７進１' },
-      { key: '0122', weight: 10, name: '馬２進３' }
+      { key: '0122', weight: 10, name: '馬２進３' },
+      { key: '2725', weight: 6, name: '炮８平６' }
     ],
     '7174': [
       { key: '0122', weight: 42, name: '馬２進３' },
@@ -58,64 +77,167 @@
       { key: '3242', weight: 10, name: '卒３進１' }
     ],
     '7774,0726': [
-      { key: '9776', weight: 60, name: '馬二進三' },
+      { key: '9776', weight: 56, name: '馬二進三' },
       { key: '6252', weight: 25, name: '兵七進一' },
-      { key: '9172', weight: 15, name: '馬八進七' }
+      { key: '9172', weight: 19, name: '馬八進七' }
     ],
     '7774,0122': [
-      { key: '9776', weight: 55, name: '馬二進三' },
+      { key: '9776', weight: 52, name: '馬二進三' },
       { key: '6252', weight: 25, name: '兵七進一' },
-      { key: '9172', weight: 20, name: '馬八進七' }
+      { key: '9172', weight: 23, name: '馬八進七' }
+    ],
+    '7774,2724': [
+      { key: '9776', weight: 45, name: '馬二進三' },
+      { key: '9172', weight: 30, name: '馬八進七' },
+      { key: '6252', weight: 25, name: '兵七進一' }
+    ],
+    '7774,2124': [
+      { key: '9776', weight: 42, name: '馬二進三' },
+      { key: '9172', weight: 30, name: '馬八進七' },
+      { key: '6252', weight: 28, name: '兵七進一' }
+    ],
+    '7774,3646': [
+      { key: '9776', weight: 45, name: '馬二進三' },
+      { key: '6252', weight: 30, name: '兵七進一' },
+      { key: '9172', weight: 25, name: '馬八進七' }
     ],
     '9776,0726': [
       { key: '7774', weight: 50, name: '炮二平五' },
+      { key: '6252', weight: 28, name: '兵七進一' },
+      { key: '9674', weight: 22, name: '相三進五' }
+    ],
+    '9776,3646': [
+      { key: '7774', weight: 48, name: '炮二平五' },
+      { key: '6252', weight: 28, name: '兵七進一' },
+      { key: '9172', weight: 14, name: '馬八進七' },
+      { key: '9674', weight: 10, name: '相三進五' }
+    ],
+    '9776,0122': [
+      { key: '7774', weight: 48, name: '炮二平五' },
       { key: '6252', weight: 30, name: '兵七進一' },
+      { key: '9172', weight: 12, name: '馬八進七' },
+      { key: '9674', weight: 10, name: '相三進五' }
+    ],
+    '9776,2724': [
+      { key: '7774', weight: 45, name: '炮二平五' },
+      { key: '6252', weight: 35, name: '兵七進一' },
       { key: '9674', weight: 20, name: '相三進五' }
     ],
     '6252,0726': [
-      { key: '9776', weight: 50, name: '馬二進三' },
-      { key: '7774', weight: 35, name: '炮二平五' },
+      { key: '9776', weight: 48, name: '馬二進三' },
+      { key: '7774', weight: 38, name: '炮二平五' },
+      { key: '9674', weight: 14, name: '相三進五' }
+    ],
+    '6252,3646': [
+      { key: '9776', weight: 46, name: '馬二進三' },
+      { key: '7774', weight: 38, name: '炮二平五' },
+      { key: '9674', weight: 16, name: '相三進五' }
+    ],
+    '6252,3242': [
+      { key: '9776', weight: 45, name: '馬二進三' },
+      { key: '7774', weight: 40, name: '炮二平五' },
       { key: '9674', weight: 15, name: '相三進五' }
     ],
     '9674,2724': [
-      { key: '9776', weight: 55, name: '馬二進三' },
-      { key: '6252', weight: 25, name: '兵七進一' },
-      { key: '7774', weight: 20, name: '炮二平五' }
+      { key: '9776', weight: 52, name: '馬二進三' },
+      { key: '6252', weight: 26, name: '兵七進一' },
+      { key: '7774', weight: 22, name: '炮二平五' }
+    ],
+    '9674,0726': [
+      { key: '9776', weight: 48, name: '馬二進三' },
+      { key: '6252', weight: 27, name: '兵七進一' },
+      { key: '7774', weight: 25, name: '炮二平五' }
+    ],
+    '9674,3646': [
+      { key: '9776', weight: 46, name: '馬二進三' },
+      { key: '7774', weight: 32, name: '炮二平五' },
+      { key: '6252', weight: 22, name: '兵七進一' }
+    ],
+    '9674,0122': [
+      { key: '9776', weight: 48, name: '馬二進三' },
+      { key: '7774', weight: 32, name: '炮二平五' },
+      { key: '6252', weight: 20, name: '兵七進一' }
     ],
     '7774,0726,9776': [
-      { key: '0807', weight: 50, name: '車９平８' },
-      { key: '0122', weight: 35, name: '馬２進３' },
-      { key: '3646', weight: 15, name: '卒７進１' }
+      { key: '0807', weight: 48, name: '車９平８' },
+      { key: '0122', weight: 34, name: '馬２進３' },
+      { key: '3646', weight: 18, name: '卒７進１' }
     ],
     '9776,0726,7774': [
-      { key: '0807', weight: 50, name: '車９平８' },
-      { key: '0122', weight: 35, name: '馬２進３' },
-      { key: '3646', weight: 15, name: '卒７進１' }
+      { key: '0807', weight: 48, name: '車９平８' },
+      { key: '0122', weight: 34, name: '馬２進３' },
+      { key: '3646', weight: 18, name: '卒７進１' }
     ],
     '6252,0726,9776': [
-      { key: '0807', weight: 45, name: '車９平８' },
-      { key: '0122', weight: 35, name: '馬２進３' },
-      { key: '3646', weight: 20, name: '卒７進１' }
+      { key: '0807', weight: 44, name: '車９平８' },
+      { key: '0122', weight: 34, name: '馬２進３' },
+      { key: '3646', weight: 22, name: '卒７進１' }
     ],
     '7774,0726,9776,0807': [
-      { key: '9897', weight: 65, name: '車一平二' },
-      { key: '6252', weight: 20, name: '兵七進一' },
-      { key: '9172', weight: 15, name: '馬八進七' }
+      { key: '9897', weight: 62, name: '車一平二' },
+      { key: '6252', weight: 22, name: '兵七進一' },
+      { key: '9172', weight: 16, name: '馬八進七' }
     ],
     '9776,0726,7774,0807': [
-      { key: '9897', weight: 65, name: '車一平二' },
-      { key: '6252', weight: 20, name: '兵七進一' },
-      { key: '9172', weight: 15, name: '馬八進七' }
+      { key: '9897', weight: 62, name: '車一平二' },
+      { key: '6252', weight: 22, name: '兵七進一' },
+      { key: '9172', weight: 16, name: '馬八進七' }
     ],
     '7774,0726,9776,0807,9897': [
-      { key: '0122', weight: 60, name: '馬２進３' },
+      { key: '0122', weight: 55, name: '馬２進３' },
       { key: '3646', weight: 25, name: '卒７進１' },
-      { key: '2724', weight: 15, name: '炮８平５' }
+      { key: '2724', weight: 20, name: '炮８平５' }
     ],
     '9776,0726,7774,0807,9897': [
-      { key: '0122', weight: 60, name: '馬２進３' },
+      { key: '0122', weight: 55, name: '馬２進３' },
       { key: '3646', weight: 25, name: '卒７進１' },
-      { key: '2724', weight: 15, name: '炮８平５' }
+      { key: '2724', weight: 20, name: '炮８平５' }
+    ],
+    '7774,0726,9776,0807,9897,0122': [
+      { key: '6252', weight: 34, name: '兵七進一' },
+      { key: '9172', weight: 32, name: '馬八進七' },
+      { key: '9737', weight: 22, name: '車二進六' },
+      { key: '9787', weight: 12, name: '車二進一' }
+    ],
+    '9776,0726,7774,0807,9897,0122': [
+      { key: '6252', weight: 34, name: '兵七進一' },
+      { key: '9172', weight: 32, name: '馬八進七' },
+      { key: '9737', weight: 22, name: '車二進六' },
+      { key: '9787', weight: 12, name: '車二進一' }
+    ],
+    '7774,0726,9776,0807,9897,3646': [
+      { key: '9172', weight: 40, name: '馬八進七' },
+      { key: '6252', weight: 35, name: '兵七進一' },
+      { key: '9787', weight: 25, name: '車二進一' }
+    ],
+    '7774,0726,9776,0807,9897,2724': [
+      { key: '9172', weight: 38, name: '馬八進七' },
+      { key: '6252', weight: 37, name: '兵七進一' },
+      { key: '9854', weight: 25, name: '仕四進五' }
+    ],
+    '7774,0726,9776,0807,9897,0122,6252': [
+      { key: '3646', weight: 35, name: '卒７進１' },
+      { key: '2122', weight: 30, name: '炮２平３' },
+      { key: '0807', weight: 20, name: '車９平８' },
+      { key: '2747', weight: 15, name: '炮８進２' }
+    ],
+    '7774,0726,9776,0807,9897,0122,9172': [
+      { key: '0807', weight: 38, name: '車９平８' },
+      { key: '3646', weight: 32, name: '卒７進１' },
+      { key: '3242', weight: 18, name: '卒３進１' },
+      { key: '0224', weight: 12, name: '象３進５' }
+    ],
+    '7774,2724,9776': [
+      { key: '0726', weight: 38, name: '馬８進７' },
+      { key: '0807', weight: 28, name: '車９平８' },
+      { key: '0122', weight: 18, name: '馬２進３' },
+      { key: '3646', weight: 16, name: '卒７進１' }
+    ],
+    '7774,2724,9776,0726': [
+      { key: '9172', weight: 38, name: '馬八進七' },
+      { key: '9897', weight: 28, name: '車一平二' },
+      { key: '6252', weight: 22, name: '兵七進一' },
+      { key: '9888', weight: 12, name: '車一進一' }
     ]
   });
 
@@ -159,10 +281,11 @@
     if (!played.length) return [''];
     if (played.length > 12) return [];
     const seen = new Set(played);
+    const unique = seen.size === played.length;
     const matches = Object.keys(OPENING_BOOK)
       .filter(Boolean)
       .map((line) => ({ line, keys: line.split(',') }))
-      .filter(({ keys }) => keys.length === played.length && keys.every((key) => seen.has(key)));
+      .filter(({ keys }) => unique && keys.length === played.length && keys.every((key) => seen.has(key)));
     if (!matches.length) return [];
     const specificity = Math.max(...matches.map(({ keys }) => keys.length));
     return matches.filter(({ keys }) => keys.length === specificity).map(({ line }) => line);

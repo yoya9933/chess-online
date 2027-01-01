@@ -5,9 +5,9 @@
 
   const PST = {
     K: [
-      [0, 0, 0, 10, 14, 10, 0, 0, 0],
-      [0, 0, 0, 8, 12, 8, 0, 0, 0],
-      [0, 0, 0, 4, 6, 4, 0, 0, 0],
+      [0, 0, 0, 10, 16, 10, 0, 0, 0],
+      [0, 0, 0, 10, 20, 10, 0, 0, 0],
+      [0, 0, 0, 6, 8, 6, 0, 0, 0],
       [0, 0, 0, 0, 0, 0, 0, 0, 0],
       [0, 0, 0, 0, 0, 0, 0, 0, 0],
       [0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -280,21 +280,76 @@
     return PST[p.t][row]?.[x] || 0;
   }
 
+  function emptyMaterial() {
+    return { K: 0, R: 0, C: 0, H: 0, E: 0, A: 0, P: 0 };
+  }
+
+  // Practical Xiangqi endgame knowledge: basic forced wins and mating material.
+  function endgameBonus(mine, theirs) {
+    let bonus = 0;
+    const enemyHeavy = theirs.R + theirs.C + theirs.H;
+    const enemyGuards = theirs.A + theirs.E;
+    if (mine.R >= 1 && enemyHeavy === 0) bonus += 55 + (mine.R >= 2 ? 95 : 0);
+    if (mine.R >= 2 && enemyHeavy <= 1) bonus += 45;
+    if (mine.H >= 1 && mine.C >= 1 && enemyHeavy === 0) bonus += 45;
+    if (mine.H >= 1 && mine.P >= 1 && enemyHeavy === 0) bonus += 35;
+    if (mine.H >= 2 && enemyGuards === 0 && enemyHeavy === 0) bonus += 40;
+    if (mine.C >= 1 && mine.A >= 1 && mine.R === 0 && mine.H === 0 && enemyHeavy === 0) bonus += 25;
+    if (mine.P >= 1 && enemyHeavy === 0) bonus += 8 * Math.min(3, mine.P);
+    if (enemyHeavy === 0 && enemyGuards === 0 && mine.R + mine.C + mine.H + mine.P >= 2) bonus += 25;
+    // Bare defensive pieces with no attacking potential are usually lost.
+    if (mine.R + mine.C + mine.H + mine.P === 0 && enemyHeavy > 0) bonus -= 30;
+    return bonus;
+  }
+
+  function positionalAdjustment(p, b, x, y) {
+    if (p.h) return 0;
+    const red = p.c === 'red';
+    let v = 0;
+    if (p.t === 'P') {
+      const crossed = red ? y <= 4 : y >= 5;
+      if (crossed) v += 35;
+      if (red ? y <= 2 : y >= 7) v += 12;
+    } else if (p.t === 'R') {
+      const enemyHalf = red ? y <= 4 : y >= 5;
+      if (enemyHalf) v += 18;
+      if (x >= 2 && x <= 6) v += 6;
+    } else if (p.t === 'H') {
+      const deep = red ? y <= 4 : y >= 5;
+      if (deep) v += 12;
+      if (x >= 2 && x <= 6) v += 8;
+    } else if (p.t === 'C') {
+      const enemyHalf = red ? y <= 4 : y >= 5;
+      if (enemyHalf) v += 8;
+      if (x === 4) v += 6;
+    } else if (p.t === 'A' || p.t === 'E') {
+      // Keep defenders close to the palace during the middlegame.
+      if ((p.t === 'A' && x >= 3 && x <= 5 && (red ? y >= 7 : y <= 2)) ||
+          (p.t === 'E' && (red ? y >= 5 : y <= 4))) v += 5;
+    }
+    return v;
+  }
+
   function evaluate(b, perspective, variant = 'standard') {
+    const enemy = opposite(perspective);
+    const counts = { red: emptyMaterial(), black: emptyMaterial() };
     let score = 0;
     for (let y = 0; y < 10; y++) {
       for (let x = 0; x < 9; x++) {
-        const p = b[y][x];
+        const p = b[y]?.[x];
         if (!p) continue;
-        let v = pieceValue(p) + pstValue(p, x, y);
-        if (!p.h && p.t === 'P') {
-          const crossed = p.c === 'red' ? y <= 4 : y >= 5;
-          if (crossed) v += 35;
-        }
+        if (!p.h && counts[p.c] && counts[p.c][p.t] !== undefined) counts[p.c][p.t]++;
+        let v = pieceValue(p) + pstValue(p, x, y) + positionalAdjustment(p, b, x, y);
         score += (p.c === perspective ? 1 : -1) * v;
       }
     }
-    if (inCheck(opposite(perspective), b, variant)) score += 28;
+    // Hidden pieces in jieqi are scored symmetrically so evaluation never leaks identities.
+    if (!counts[perspective].R && !counts[perspective].C && !counts[perspective].H && !counts[perspective].P &&
+        !counts[enemy].R && !counts[enemy].C && !counts[enemy].H && !counts[enemy].P) {
+      return score;
+    }
+    score += endgameBonus(counts[perspective], counts[enemy]) - endgameBonus(counts[enemy], counts[perspective]);
+    if (inCheck(enemy, b, variant)) score += 28;
     if (inCheck(perspective, b, variant)) score -= 28;
     return score;
   }
@@ -385,7 +440,7 @@
         beta = Math.min(beta, standPat);
       }
       if (depth <= 0) return standPat;
-    } else if (depth < -1) {
+    } else if (depth < -2) {
       return standPat;
     }
 
@@ -420,6 +475,11 @@
 
   function search(b, turn, perspective, variant, depth, alpha, beta, ctx, ply) {
     visit(ctx);
+    // Check extension near the horizon keeps forced checking sequences tactically sound.
+    if (depth > 0 && depth <= 1 && ply < ctx.extensionLimit && inCheck(turn, b, variant)) {
+      ctx.checkExtensions++;
+      depth += 1;
+    }
     if (depth <= 0) return quiescence(b, turn, perspective, variant, alpha, beta, ctx, ctx.profile.quiescenceDepth, ply);
 
     const key = positionKey(b, turn, variant);
@@ -507,6 +567,8 @@
       ttMoveUses: 0,
       ttStores: 0,
       cutoffs: 0,
+      checkExtensions: 0,
+      extensionLimit: profile.maxDepth + 6,
       killers: [],
       history: new Map()
     };
@@ -524,6 +586,7 @@
         ttStores: 0,
         ttSize: 0,
         cutoffs: 0,
+        checkExtensions: 0,
         elapsedMs: Math.round((now() - start) * 10) / 10,
         score: -MATE,
         aborted: false,
@@ -538,7 +601,7 @@
       if (now() >= ctx.deadline) break;
       if (!moves(apply(board, move), opposite(color), variant, true)) {
         lastSearchStats = { difficulty, maxDepth: profile.maxDepth, completedDepth: 1, nodes: 1,
-          qNodes: 0, ttHits: 0, ttMoveUses: 0, ttStores: 0, ttSize: 0, cutoffs: 0,
+          qNodes: 0, ttHits: 0, ttMoveUses: 0, ttStores: 0, ttSize: 0, cutoffs: 0, checkExtensions: 0,
           elapsedMs: now() - start, score: MATE - 1, aborted: false, moveGenerator: 'piece-directed' };
         return move;
       }
@@ -588,6 +651,7 @@
       ttStores: ctx.ttStores,
       ttSize: ctx.tt.size,
       cutoffs: ctx.cutoffs,
+      checkExtensions: ctx.checkExtensions,
       elapsedMs: Math.round((now() - start) * 10) / 10,
       score: bestScore,
       aborted,

@@ -36,7 +36,7 @@
       'link[rel="stylesheet"][href^="/solo-setup.css"]'
     );
 
-    for (const file of ['enhancements-runtime.js','diagnostics-client.js','pwa-client.js','record-system.js','history-client.js','accessibility.js','performance-client.js','platform-runtime.js','realtime-client.js','clock-client.js','spectator-client.js','ai-client.js','analysis-client.js','timeout-finish.js','stage.js']) {
+    for (const file of ['enhancements-runtime.js','diagnostics-client.js','pwa-client.js','record-parser.js','record-system.js','history-client.js','accessibility.js','performance-client.js','platform-runtime.js','realtime-client.js','clock-client.js','spectator-client.js','ai-client.js','analysis-client.js','timeout-finish.js','stage.js']) {
       const script = document.createElement('script');
       script.async = false;
       script.src = `/${file}?v=${encodeURIComponent(cacheKey)}`;

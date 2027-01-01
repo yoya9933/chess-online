@@ -10,7 +10,7 @@
   function jumpTo(index) {
     const history = currentHistory();
     if (!history.length) return;
-    if (!replayActive) startReplay();
+    if (!replayActive && !startReplay()) return;
     jumpToReplay(index);
   }
   function renderMoveList() {
@@ -40,7 +40,7 @@
     panel.id = 'analysis-panel'; panel.className = 'analysis-panel';
     panel.innerHTML = `
       <div class="analysis-toolbar">
-        <label class="text-button analysis-import">匯入 .xqg<input id="record-import" type="file" accept=".xqg,text/plain" hidden></label>
+        <label class="text-button analysis-import">匯入 .xqg / .pgn<input id="record-import" type="file" accept=".xqg,.pgn,.iccs,.txt,text/plain" hidden></label>
         <button id="analysis-branch" class="text-button" type="button">從此手分析</button>
       </div>
       <div id="analysis-moves" class="analysis-moves" aria-label="棋譜著法列表"></div>
@@ -55,7 +55,9 @@
         if (parsed.legacy) { toast('XQPGN/1 僅含著法文字，無法還原局面；請使用新版棋譜'); return; }
         const payload = parsed.payload;
         analysis.annotations = cloneState(payload.annotations || {}); analysis.branchFrom = null;
-        localMode = true; myColor = 'spectator'; roomId = payload.metadata?.room || '棋譜';
+        replayActive = false; sandboxActive = false; replayIndex = 0;
+        liveState = null; sandboxReplaySnapshot = null; sandboxHistory = []; sandboxIndex = 0;
+        localMode = true; myColor = 'spectator'; recordLoaded = true; roomId = payload.metadata?.room || '棋譜';
         players = [{ name: payload.metadata?.red || '紅方', color: 'red' }, { name: payload.metadata?.black || '黑方', color: 'black' }];
         state = cloneState(payload.finalState); state.history = cloneState(payload.history);
         document.querySelector('#lobby')?.classList.add('hidden'); document.querySelector('#game')?.classList.remove('hidden');
@@ -72,7 +74,9 @@
     });
     panel.querySelector('#analysis-branch').addEventListener('click', () => {
       if (!replayActive) { toast('請先進入棋譜回放並選擇起始手'); return; }
-      analysis.branchFrom = replayIndex; const base = replayIndex; enterSandbox(); toast(`已從第 ${base} 手建立分析分支`);
+      analysis.branchFrom = replayIndex; const base = replayIndex;
+      if (!enterSandbox()) { analysis.branchFrom = null; toast('無法進入沙盤分析'); return; }
+      toast(`已從第 ${base} 手建立分析分支`);
     });
   }
 
